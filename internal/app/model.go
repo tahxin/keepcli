@@ -4,6 +4,8 @@ import (
 	"github.com/charmbracelet/bubbles/textarea"
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
+
+	"github.com/tahxin/keepcli/internal/ui"
 )
 
 type ViewState int
@@ -119,4 +121,8 @@ func (m Model) Init() tea.Cmd {
 
 func (m Model) editorDirty() bool {
 	return m.editorTitle.Value() != m.editorOriginalTitle || m.editorBody.Value() != m.editorOriginalBody
+}
+
+func (m Model) noteCardPoint(index int) (x, y int, ok bool) {
+	return ui.NoteHitPoint(m.width, m.height, index, len(m.notes))
 }

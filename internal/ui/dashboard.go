@@ -154,3 +154,111 @@ func truncate(s string, max int) string {
 	}
 	return string(r[:max-3]) + "..."
 }
+
+func dashboardLayout(width, height int) (sidebarWidth, mainX, bodyY int) {
+	if width <= 0 {
+		width = 80
+	}
+	if height <= 0 {
+		height = 24
+	}
+	sidebarWidth = 20
+	if width < 60 {
+		sidebarWidth = 16
+	}
+	if width < 40 {
+		sidebarWidth = 0
+	}
+	mainX = 0
+	if sidebarWidth > 0 {
+		mainX = sidebarWidth
+	}
+	bodyY = 2 // header + subtitle
+	return sidebarWidth, mainX, bodyY
+}
+
+func NoteHitPoint(width, height, noteIndex, noteCount int) (x, y int, ok bool) {
+	if noteIndex < 0 || noteIndex >= noteCount {
+		return 0, 0, false
+	}
+	sidebarWidth, mainX, bodyY := dashboardLayout(width, height)
+	mainWidth := width - sidebarWidth - 2
+	if mainWidth < 20 {
+		mainWidth = width - 2
+	}
+	cardWidth := 34
+	if mainWidth < 45 {
+		cardWidth = mainWidth - 4
+	}
+	if cardWidth < 18 {
+		cardWidth = 18
+	}
+	cols := 2
+	if mainWidth < 72 || cardWidth >= mainWidth-6 {
+		cols = 1
+	}
+	cardHeight := 6
+	titleY := bodyY + 1
+	gridY := titleY + 1
+	row := noteIndex / cols
+	col := noteIndex % cols
+	x = mainX + 1 + col*cardWidth + 2
+	y = gridY + row*cardHeight + 1
+	return x, y, true
+}
+
+func SidebarHitIndex(width, height, y int, itemCount int) (int, bool) {
+	sidebarWidth, _, bodyY := dashboardLayout(width, height)
+	if sidebarWidth == 0 || itemCount == 0 {
+		return 0, false
+	}
+	idx := y - bodyY
+	if idx < 0 || idx >= itemCount {
+		return 0, false
+	}
+	_ = sidebarWidth
+	return idx, true
+}
+
+func NoteIndexAt(width, height, x, y, noteCount int) (int, bool) {
+	if noteCount <= 0 {
+		return 0, false
+	}
+	sidebarWidth, mainX, bodyY := dashboardLayout(width, height)
+	mainWidth := width - sidebarWidth - 2
+	if mainWidth < 20 {
+		mainWidth = width - 2
+	}
+	cardWidth := 34
+	if mainWidth < 45 {
+		cardWidth = mainWidth - 4
+	}
+	if cardWidth < 18 {
+		cardWidth = 18
+	}
+	cols := 2
+	if mainWidth < 72 || cardWidth >= mainWidth-6 {
+		cols = 1
+	}
+	cardHeight := 6
+	titleY := bodyY + 1
+	gridY := titleY + 1
+	if y < gridY {
+		return 0, false
+	}
+	relY := y - gridY
+	row := relY / cardHeight
+	relX := x - (mainX + 1)
+	if relX < 0 {
+		return 0, false
+	}
+	col := relX / cardWidth
+	if col < 0 || col >= cols {
+		return 0, false
+	}
+	idx := row*cols + col
+	if idx < 0 || idx >= noteCount {
+		return 0, false
+	}
+	return idx, true
+}

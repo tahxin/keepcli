@@ -1,6 +1,10 @@
 package app
 
-import tea "github.com/charmbracelet/bubbletea"
+import (
+	tea "github.com/charmbracelet/bubbletea"
+
+	"github.com/tahxin/keepcli/internal/ui"
+)
 
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
@@ -9,6 +13,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.height = msg.Height
 		m.resizeEditor()
 		return m, nil
+	case tea.MouseMsg:
+		return m.updateMouse(msg)
 	case tea.KeyMsg:
 		if m.view == ViewEditor {
 			return m.updateEditor(msg)
@@ -218,6 +224,43 @@ func (m *Model) resizeEditor() {
 		h = 5
 	}
 	m.editorBody.SetHeight(h)
+}
+
+func (m Model) updateMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
+	if m.view != ViewDashboard {
+		return m, nil
+	}
+	if msg.Action != tea.MouseActionPress && msg.Action != tea.MouseActionRelease {
+		// handle wheel which may come as press in some terminals
+	}
+	if msg.Button == tea.MouseButtonWheelUp {
+		m.moveSelection(-1)
+		return m, nil
+	}
+	if msg.Button == tea.MouseButtonWheelDown {
+		m.moveSelection(1)
+		return m, nil
+	}
+	if msg.Action != tea.MouseActionPress || msg.Button != tea.MouseButtonLeft {
+		return m, nil
+	}
+
+	if idx, ok := ui.SidebarHitIndex(m.width, m.height, msg.Y, len(m.sidebarItems)); ok && msg.X < 24 {
+		m.selectedSidebar = idx
+		m.focus = FocusSidebar
+		return m, nil
+	}
+
+	if idx, ok := ui.NoteIndexAt(m.width, m.height, msg.X, msg.Y, len(m.notes)); ok {
+		if m.focus == FocusNotes && m.selectedNote == idx {
+			m.view = ViewDetail
+		} else {
+			m.selectedNote = idx
+			m.focus = FocusNotes
+		}
+		return m, nil
+	}
+	return m, nil
 }
 
 func (m *Model) moveSelection(delta int) {

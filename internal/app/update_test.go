@@ -329,3 +329,17 @@ func TestEditSelectedNoteSavesChanges(t *testing.T) {
 		t.Fatalf("expected updated title, got %+v", saved.notes[0])
 	}
 }
+
+func TestMouseClickSelectsNote(t *testing.T) {
+	m := New()
+	m.width, m.height = 100, 30
+	x, y, ok := m.noteCardPoint(1)
+	if !ok {
+		t.Fatal("expected note hit point")
+	}
+	m2, _ := m.Update(tea.MouseMsg{X: x, Y: y, Type: tea.MouseLeft, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+	got := m2.(Model)
+	if got.selectedNote != 1 {
+		t.Fatalf("expected selected note 1, got %d", got.selectedNote)
+	}
+}

@@ -31,6 +31,7 @@ func RenderHelp(width, height int) string {
 		"Ctrl+S     Save note (editor)",
 		"Esc        Back / cancel / close help",
 		"?          Toggle help",
+		"Mouse      Click select/open, wheel scroll",
 		"q          Quit (dashboard)",
 		"Ctrl+C     Quit",
 		"",
