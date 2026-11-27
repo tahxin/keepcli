@@ -18,6 +18,19 @@ var migrations = []string{
 		updated_at TEXT NOT NULL,
 		reminder_at TEXT
 	);`,
+	`CREATE TABLE IF NOT EXISTS labels (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		name TEXT UNIQUE NOT NULL,
+		color TEXT NOT NULL DEFAULT 'default',
+		created_at TEXT NOT NULL
+	);`,
+	`CREATE TABLE IF NOT EXISTS note_labels (
+		note_id INTEGER NOT NULL,
+		label_id INTEGER NOT NULL,
+		PRIMARY KEY (note_id, label_id),
+		FOREIGN KEY (note_id) REFERENCES notes(id) ON DELETE CASCADE,
+		FOREIGN KEY (label_id) REFERENCES labels(id) ON DELETE CASCADE
+	);`,
 }
 
 func migrate(db *sql.DB) error {
