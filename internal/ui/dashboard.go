@@ -48,7 +48,7 @@ func RenderDashboard(width, height int, sidebarItems []string, selectedSidebar i
 		body = lipgloss.JoinHorizontal(lipgloss.Top, sidebar, main)
 	}
 
-	footer := FooterStyle(width).Render("↑↓ Navigate  Enter Open  ? Help  q Quit  Esc Back")
+	footer := FooterStyle(width).Render("↑↓ Nav  Enter Open  n New  e Edit  d Delete  ? Help  q Quit")
 	return lipgloss.JoinVertical(lipgloss.Left, header, body, footer)
 }
 
@@ -77,7 +77,7 @@ func renderMain(notes []Note, selectedNote int, notesFocused bool, width int) st
 	}
 	title := lipgloss.NewStyle().Bold(true).Padding(0, 1).Render(titleText)
 	if len(notes) == 0 {
-		empty := MutedStyle().Padding(1, 2).Render("No notes yet. Press n to create one (coming in v0.2.0).")
+		empty := MutedStyle().Padding(1, 2).Render("No notes yet. Press n to create one.")
 		return lipgloss.JoinVertical(lipgloss.Left, title, empty)
 	}
 

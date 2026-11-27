@@ -13,6 +13,8 @@ func (m Model) View() string {
 			note = ui.Note{Title: n.Title, Content: n.Content, Labels: n.Labels, Pinned: n.Pinned}
 		}
 		return ui.RenderDetail(m.width, m.height, note)
+	case ViewEditor:
+		return ui.RenderEditor(m.width, m.height, m.editorTitle.View(), m.editorBody.View(), m.editorField == EditorFieldTitle, m.editorEditingIndex >= 0, m.editorConfirmDiscard)
 	default:
 		notes := make([]ui.Note, 0, len(m.notes))
 		for _, n := range m.notes {

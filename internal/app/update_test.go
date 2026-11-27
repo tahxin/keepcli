@@ -259,3 +259,73 @@ func TestSelectionPreservedAcrossDetailAndHelp(t *testing.T) {
 		t.Fatalf("state not preserved after help: %+v", back2)
 	}
 }
+
+func TestNOpensEditorForNewNote(t *testing.T) {
+	m := New()
+	m2, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'n'}})
+	got := m2.(Model)
+	if got.view != ViewEditor {
+		t.Fatalf("expected editor view, got %v", got.view)
+	}
+}
+
+func TestTypingInEditorDoesNotTriggerGlobalQuit(t *testing.T) {
+	m := New()
+	m.view = ViewEditor
+	m.editorTitle.Focus()
+	m2, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'q'}})
+	got := m2.(Model)
+	if got.view != ViewEditor {
+		t.Fatalf("expected to stay in editor, got %v", got.view)
+	}
+}
+
+func TestEditorSaveCreatesNewNote(t *testing.T) {
+	m := New()
+	m.openNewEditor()
+	m.editorTitle.SetValue("New Title")
+	m.editorBody.SetValue("New Body")
+	m2, _ := m.Update(tea.KeyMsg{Type: tea.KeyCtrlS})
+	got := m2.(Model)
+	if got.view != ViewDashboard {
+		t.Fatalf("expected dashboard after save, got %v", got.view)
+	}
+	if len(got.notes) != 5 {
+		t.Fatalf("expected 5 notes, got %d", len(got.notes))
+	}
+	if got.notes[0].Title != "New Title" {
+		t.Fatalf("expected new note at top, got %+v", got.notes[0])
+	}
+}
+
+func TestDeleteSelectedNote(t *testing.T) {
+	m := New()
+	m.focus = FocusNotes
+	m.selectedNote = 0
+	title := m.notes[1].Title
+	m2, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'d'}})
+	got := m2.(Model)
+	if len(got.notes) != 3 {
+		t.Fatalf("expected 3 notes, got %d", len(got.notes))
+	}
+	if got.notes[0].Title != title {
+		t.Fatalf("expected next note to move up, got %+v", got.notes[0])
+	}
+}
+
+func TestEditSelectedNoteSavesChanges(t *testing.T) {
+	m := New()
+	m.focus = FocusNotes
+	m.selectedNote = 0
+	m2, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'e'}})
+	got := m2.(Model)
+	if got.view != ViewEditor {
+		t.Fatalf("expected editor")
+	}
+	got.editorTitle.SetValue("Updated")
+	got2, _ := got.Update(tea.KeyMsg{Type: tea.KeyCtrlS})
+	saved := got2.(Model)
+	if saved.notes[0].Title != "Updated" {
+		t.Fatalf("expected updated title, got %+v", saved.notes[0])
+	}
+}
