@@ -28,3 +28,4 @@ Thumbs.db
 
 # Worktrees
 .worktrees/
+/v0.2.0/

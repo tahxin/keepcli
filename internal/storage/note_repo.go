@@ -164,6 +164,9 @@ func (r *NoteRepository) GetNoteLabels(ctx context.Context, noteID int64) ([]lab
 		l.CreatedAt = t
 		labels = append(labels, l)
 	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("get note labels rows: %w", err)
+	}
 	return labels, nil
 }
 

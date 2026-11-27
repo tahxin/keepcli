@@ -38,6 +38,9 @@ func (r *LabelRepository) List(ctx context.Context) ([]label.Label, error) {
 		l.CreatedAt = t
 		labels = append(labels, l)
 	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("list labels rows: %w", err)
+	}
 	return labels, nil
 }
 
@@ -115,6 +118,9 @@ func (r *LabelRepository) GetForNote(ctx context.Context, noteID int64) ([]label
 		}
 		l.CreatedAt = t
 		labels = append(labels, l)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("get labels for note rows: %w", err)
 	}
 	return labels, nil
 }
