@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/tahxin/keepcli/internal/note"
+	"github.com/tahxin/keepcli/internal/label"
 )
 
 type NoteRepository struct {
@@ -47,8 +48,7 @@ func (r *NoteRepository) Create(ctx context.Context, n note.Note) (note.Note, er
 	if n.Color == "" {
 		n.Color = "default"
 	}
-	res, err := r.db.ExecContext(ctx, `INSERT INTO notes(title, content, color, pinned, archived, deleted, created_at, updated_at, reminder_at) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		n.Title, n.Content, n.Color, boolToInt(n.Pinned), boolToInt(n.Archived), boolToInt(n.Deleted), n.CreatedAt.Format(time.RFC3339Nano), n.UpdatedAt.Format(time.RFC3339Nano), timePtrToString(n.ReminderAt))
+	res, err := r.db.ExecContext(ctx, `INSERT INTO notes(title, content, color, pinned, archived, deleted, created_at, updated_at, reminder_at) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)`, n.Title, n.Content, n.Color, boolToInt(n.Pinned), boolToInt(n.Archived), boolToInt(n.Deleted), n.CreatedAt.Format(time.RFC3339Nano), n.UpdatedAt.Format(time.RFC3339Nano), timePtrToString(n.ReminderAt))
 	if err != nil {
 		return note.Note{}, fmt.Errorf("create note: %w", err)
 	}
@@ -65,8 +65,7 @@ func (r *NoteRepository) Update(ctx context.Context, n note.Note) (note.Note, er
 	if n.Color == "" {
 		n.Color = "default"
 	}
-	_, err := r.db.ExecContext(ctx, `UPDATE notes SET title=?, content=?, color=?, pinned=?, archived=?, deleted=?, updated_at=?, reminder_at=? WHERE id=?`,
-		n.Title, n.Content, n.Color, boolToInt(n.Pinned), boolToInt(n.Archived), boolToInt(n.Deleted), n.UpdatedAt.Format(time.RFC3339Nano), timePtrToString(n.ReminderAt), n.ID)
+	_, err := r.db.ExecContext(ctx, `UPDATE notes SET title=?, content=?, color=?, pinned=?, archived=?, deleted=?, updated_at=?, reminder_at=? WHERE id=?`, n.Title, n.Content, n.Color, boolToInt(n.Pinned), boolToInt(n.Archived), boolToInt(n.Deleted), n.UpdatedAt.Format(time.RFC3339Nano), timePtrToString(n.ReminderAt), n.ID)
 	if err != nil {
 		return note.Note{}, fmt.Errorf("update note: %w", err)
 	}
@@ -81,8 +80,82 @@ func (r *NoteRepository) Delete(ctx context.Context, id int64) error {
 	return nil
 }
 
-type scanner interface {
-	Scan(dest ...any) error
+func (r *NoteRepository) Pin(ctx context.Context, id int64) error {
+	_, err := r.db.ExecContext(ctx, `UPDATE notes SET pinned = 1 WHERE id = ?`, id)
+	if err != nil {
+		return fmt.Errorf("pin note: %w", err)
+	}
+	return nil
+}
+
+func (r *NoteRepository) Unpin(ctx context.Context, id int64) error {
+	_, err := r.db.ExecContext(ctx, `UPDATE notes SET pinned = 0 WHERE id = ?`, id)
+	if err != nil {
+		return fmt.Errorf("unpin note: %w", err)
+	}
+	return nil
+}
+
+func (r *NoteRepository) Archive(ctx context.Context, id int64) error {
+	_, err := r.db.ExecContext(ctx, `UPDATE notes SET archived = 1 WHERE id = ?`, id)
+	if err != nil {
+		return fmt.Errorf("archive note: %w", err)
+	}
+	return nil
+}
+
+func (r *NoteRepository) Restore(ctx context.Context, id int64) error {
+	_, err := r.db.ExecContext(ctx, `UPDATE notes SET archived = 0 WHERE id = ?`, id)
+	if err != nil {
+		return fmt.Errorf("restore note: %w", err)
+	}
+	return nil
+}
+
+func (r *NoteRepository) AssignLabel(ctx context.Context, noteID, labelID int64) error {
+	_, err := r.db.ExecContext(ctx, `INSERT OR IGNORE INTO note_labels(note_id, label_id) VALUES(?, ?)`, noteID, labelID)
+	if err != nil {
+		return fmt.Errorf("assign label: %w", err)
+	}
+	return nil
+}
+
+func (r *NoteRepository) RemoveLabel(ctx context.Context, noteID, labelID int64) error {
+	_, err := r.db.ExecContext(ctx, `DELETE FROM note_labels WHERE note_id = ? AND label_id = ?`, noteID, labelID)
+	if err != nil {
+		return fmt.Errorf("remove label: %w", err)
+	}
+	return nil
+}
+
+func (r *NoteRepository) GetNoteLabels(ctx context.Context, noteID int64) ([]label.Label, error) {
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT l.id, l.name, l.color, l.created_at
+		FROM labels l
+		JOIN note_labels nl ON l.id = nl.label_id
+		WHERE nl.note_id = ?
+		ORDER BY l.name ASC
+	`, noteID)
+	if err != nil {
+		return nil, fmt.Errorf("get note labels: %w", err)
+	}
+	defer rows.Close()
+
+	var labels []label.Label
+	for rows.Next() {
+		var l label.Label
+		var createdAt string
+		if err := rows.Scan(&l.ID, &l.Name, &l.Color, &createdAt); err != nil {
+			return nil, fmt.Errorf("scan note label: %w", err)
+		}
+		t, err := time.Parse(time.RFC3339Nano, createdAt)
+		if err != nil {
+			return nil, fmt.Errorf("parse label created_at: %w", err)
+		}
+		l.CreatedAt = t
+		labels = append(labels, l)
+	}
+	return labels, nil
 }
 
 func scanNote(s scanner) (note.Note, error) {
@@ -128,3 +201,8 @@ func timePtrToString(t *time.Time) any {
 	}
 	return t.UTC().Format(time.RFC3339Nano)
 }
+
+type scanner interface {
+	Scan(dest ...any) error
+}
+
