@@ -6,7 +6,7 @@ KeepCLI is a local-first, keyboard-driven TUI note-taking application inspired b
 
 ## Current status
 
-**v0.2.0 slice (Phase 2 + Phase 3 + basic mouse)**
+**Latest on `main`: v0.2.0** (editor/CRUD + SQLite persistence + basic mouse)
 
 Implemented:
 - Interactive Bubble Tea dashboard
@@ -16,15 +16,37 @@ Implemented:
 - Basic mouse support: click select/open, wheel scroll
 - Standard keyboard navigation (no Vim modes)
 
-Not implemented yet (planned): labels/colors/search persistence, checklists, reminders, import/export, full pin/archive/trash workflows.
+Planned next (v0.3.0): pin/archive/trash workflows, labels, colors, search.
 
 See [`keepcli-project-specification.md`](keepcli-project-specification.md) for the full product spec and roadmap.
 
-## Prerequisites
+## Project structure
 
-- Go 1.27+ (developed with Go 1.27.4)
+```text
+.
+├── cmd/keepcli/          # CLI/TUI entrypoint
+├── internal/
+│   ├── app/              # Bubble Tea model/update/view
+│   ├── note/             # Note domain model/repository interface
+│   ├── storage/          # SQLite DB/migrations/repository
+│   ├── ui/               # TUI rendering components/styles
+│   └── version/          # Build-time version value
+├── docs/superpowers/     # Specs and implementation plans
+├── scripts/              # Build scripts
+├── dist/                 # Versioned build artifacts (gitignored)
+├── main.go               # Convenience root entrypoint (`go run .`)
+└── keepcli-project-specification.md
+```
 
 ## Run
+
+From repo root:
+
+```bash
+go run .
+```
+
+Or:
 
 ```bash
 go run ./cmd/keepcli
@@ -32,8 +54,22 @@ go run ./cmd/keepcli
 
 ## Build
 
+Build current version:
+
 ```bash
-go build -o keepcli ./cmd/keepcli
+go build -o keepcli.exe ./cmd/keepcli
+```
+
+Build with version metadata:
+
+```bash
+go build -ldflags "-X github.com/tahxin/keepcli/internal/version.Value=v0.2.0" -o dist/keepcli-v0.2.0-windows-amd64.exe ./cmd/keepcli
+```
+
+Cross-platform build script (PowerShell):
+
+```powershell
+./scripts/build.ps1 -Version v0.2.0
 ```
 
 ## Test
@@ -66,15 +102,14 @@ go test ./...
 
 Notes are stored in a local SQLite database at:
 
-- Windows: `%AppData%\keepcli\keepcli.db` (via `os.UserConfigDir()`)
+- Windows: `%AppData%\keepcli\keepcli.db`
 - macOS: `~/Library/Application Support/keepcli/keepcli.db`
 - Linux: `$XDG_CONFIG_HOME/keepcli/keepcli.db` (or `~/.config/keepcli/keepcli.db`)
 
-## Project docs
+## Versioned executables
 
-- Spec: [`keepcli-project-specification.md`](keepcli-project-specification.md)
-- v0.2.0 design: [`docs/superpowers/specs/2026-05-17-v0.2.0-editor-sqlite-mouse-design.md`](docs/superpowers/specs/2026-05-17-v0.2.0-editor-sqlite-mouse-design.md)
-- v0.2.0 plan: [`docs/superpowers/plans/2026-05-17-v0.2.0-editor-sqlite-mouse.md`](docs/superpowers/plans/2026-05-17-v0.2.0-editor-sqlite-mouse.md)
+Major release tags: `v0.1.0`, `v0.2.0`.  
+Versioned binaries can be built into `dist/` (gitignored) using `scripts/build.ps1`.
 
 ## License
 

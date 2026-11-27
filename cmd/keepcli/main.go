@@ -1,6 +1,7 @@
 package main
 
 import (
+	"flag"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -9,9 +10,17 @@ import (
 
 	"github.com/tahxin/keepcli/internal/app"
 	"github.com/tahxin/keepcli/internal/storage"
+	"github.com/tahxin/keepcli/internal/version"
 )
 
 func main() {
+	showVersion := flag.Bool("version", false, "print version")
+	flag.Parse()
+	if *showVersion {
+		fmt.Println(version.Value)
+		return
+	}
+
 	dbPath, err := defaultDBPath()
 	if err != nil {
 		runStartupError(err)

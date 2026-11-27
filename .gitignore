@@ -6,6 +6,8 @@
 *.dll
 *.so
 *.dylib
+/dist/
+/bin/
 
 # Test / coverage
 *.test
