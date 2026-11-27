@@ -1,6 +1,7 @@
 package app
 
 import (
+	"strings"
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -41,5 +42,28 @@ func TestEnterOpensDetailAndEscReturns(t *testing.T) {
 	back := m3.(Model)
 	if back.view != ViewDashboard {
 		t.Fatalf("expected ViewDashboard, got %v", back.view)
+	}
+}
+
+func TestDashboardViewContainsCoreSections(t *testing.T) {
+	m := New()
+	m.width = 100
+	m.height = 30
+	out := m.View()
+	for _, want := range []string{"KEEPCLI", "Notes", "Pinned", "Reminders", "Labels", "Archive", "Trash"} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("view missing %q", want)
+		}
+	}
+}
+
+func TestHelpViewContainsShortcuts(t *testing.T) {
+	m := New()
+	m.view = ViewHelp
+	out := m.View()
+	for _, want := range []string{"Enter", "Esc", "q", "?"} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("help missing %q", want)
+		}
 	}
 }
