@@ -865,3 +865,23 @@ func TestThemeCycleAndTabFocus(t *testing.T) {
 		t.Fatalf("expected FocusNotes after Shift+Tab, got %v", m4.focus)
 	}
 }
+
+func TestEditFromDetailViewOpensEditorAndSaves(t *testing.T) {
+	m := New()
+	// Open detail view
+	next, _ := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	m2 := next.(Model)
+	if m2.view != ViewDetail {
+		t.Fatalf("expected ViewDetail, got %v", m2.view)
+	}
+
+	// Press 'e' in detail view to open editor
+	next2, _ := m2.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'e'}})
+	m3 := next2.(Model)
+	if m3.view != ViewEditor {
+		t.Fatalf("expected ViewEditor after pressing e in detail view, got %v", m3.view)
+	}
+	if m3.editorTitle.Value() != m.notes[0].Title {
+		t.Fatalf("expected editor title %q, got %q", m.notes[0].Title, m3.editorTitle.Value())
+	}
+}

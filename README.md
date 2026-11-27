@@ -4,6 +4,16 @@
 
 KeepCLI is a local-first, keyboard-driven TUI note-taking application inspired by Google Keep, built with Go and the Charm ecosystem.
 
+## Screenshots
+
+| Dashboard | Note Editor |
+|---|---|
+| ![KeepCLI Dashboard](docs/screenshots/dashboard.png) | ![KeepCLI Editor](docs/screenshots/editor.png) |
+
+| Note Detail & Checklists | Label Manager |
+|---|---|
+| ![KeepCLI Detail](docs/screenshots/detail.png) | ![KeepCLI Label Manager](docs/screenshots/labels.png) |
+
 ## Current status
 
 **Latest release: v1.0.0** — Complete local-first note manager with SQLite persistence, interactive TUI, labels, checklists, reminders, trash/restore, themes, config, and JSON/CSV/Markdown import/export.
@@ -49,7 +59,9 @@ See [`keepcli-project-specification.md`](keepcli-project-specification.md) for t
 │   ├── storage/          # SQLite DB/migrations/repository
 │   ├── ui/               # TUI rendering components/styles/themes
 │   └── version/          # Build-time version value
-├── docs/superpowers/     # Specs and implementation plans
+├── docs/
+│   ├── screenshots/      # TUI screenshots for README
+│   └── superpowers/      # Specs and implementation plans
 ├── scripts/              # Build scripts
 ├── dist/                 # Versioned build artifacts (gitignored)
 ├── main.go               # Convenience root entrypoint (`go run .`)
@@ -137,7 +149,7 @@ keepcli --version
 | `Enter` | Open selected note (or toggle label in Label Manager) |
 | `Space` | Toggle checklist item (in detail view) / label |
 | `n` | New note (or new label in Label Manager) |
-| `e` | Edit selected note |
+| `e` | Edit selected note (dashboard or detail view) |
 | `p` | Toggle pin selected note |
 | `a` | Toggle archive selected note |
 | `r` | Set / clear reminder (or restore from Trash) |

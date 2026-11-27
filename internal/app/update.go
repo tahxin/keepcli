@@ -233,7 +233,7 @@ func (m *Model) updateGlobal(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 		return *m, nil
 	case "e":
-		if m.view == ViewDashboard && m.focus == FocusNotes && len(m.notes) > 0 {
+		if (m.view == ViewDashboard && m.focus == FocusNotes && len(m.notes) > 0) || (m.view == ViewDetail && m.selectedNote >= 0 && m.selectedNote < len(m.notes)) {
 			m.openEditEditor(m.selectedNote)
 		}
 		return *m, nil
@@ -485,11 +485,19 @@ func (m *Model) saveEditor() tea.Cmd {
 			m.notes[m.editorEditingIndex].Content = content
 			m.notes[m.editorEditingIndex].Color = color
 			m.selectedNote = m.editorEditingIndex
+			edited := m.notes[m.editorEditingIndex]
+			for i := range m.allNotes {
+				if (edited.ID != 0 && m.allNotes[i].ID == edited.ID) || (edited.ID == 0 && m.allNotes[i].Title == m.editorOriginalTitle && m.allNotes[i].Content == m.editorOriginalBody) {
+					m.allNotes[i] = edited
+					break
+				}
+			}
 		} else {
-			m.notes = append([]Note{{Title: title, Content: content, Color: color}}, m.notes...)
+			newNote := Note{Title: title, Content: content, Color: color}
+			m.notes = append([]Note{newNote}, m.notes...)
+			m.allNotes = append([]Note{newNote}, m.allNotes...)
 			m.selectedNote = 0
 		}
-		m.allNotes = append([]Note(nil), m.notes...)
 		m.editorConfirmDiscard = false
 		m.closeEditor()
 		return nil

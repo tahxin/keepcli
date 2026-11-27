@@ -81,9 +81,9 @@ func RenderDetail(width, height int, n Note, checklist []ChecklistItemPreview, s
 		parts = append(parts, MutedStyle().Render(colorInfo))
 	}
 
-	hint := "Esc Back  Ctrl+C Quit"
+	hint := "e Edit  Esc Back  Ctrl+C Quit"
 	if len(checklist) > 0 {
-		hint = "↑/↓ Select item  Space Toggle  Esc Back  Ctrl+C Quit"
+		hint = "↑/↓ Select item  Space Toggle  e Edit  Esc Back  Ctrl+C Quit"
 	}
 	parts = append(parts, "", MutedStyle().Render(hint))
 
