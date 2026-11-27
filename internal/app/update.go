@@ -144,9 +144,10 @@ func (m *Model) updateGlobal(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 		return *m, nil
 	case "?":
-		if m.view == ViewDashboard {
+		switch m.view {
+case ViewDashboard:
 			m.view = ViewHelp
-		} else if m.view == ViewHelp {
+		case ViewHelp:
 			m.view = ViewDashboard
 		}
 		return *m, nil

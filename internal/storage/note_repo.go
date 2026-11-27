@@ -15,6 +15,10 @@ type NoteRepository struct {
 	db *sql.DB
 }
 
+func (r *NoteRepository) ListAll() (any, any) {
+	panic("unimplemented")
+}
+
 func NewNoteRepository(db *sql.DB) *NoteRepository {
 	return &NoteRepository{db: db}
 }
