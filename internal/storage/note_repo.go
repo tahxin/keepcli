@@ -15,16 +15,20 @@ type NoteRepository struct {
 	db *sql.DB
 }
 
-func (r *NoteRepository) ListAll() (any, any) {
-	panic("unimplemented")
-}
-
 func NewNoteRepository(db *sql.DB) *NoteRepository {
 	return &NoteRepository{db: db}
 }
 
 func (r *NoteRepository) List(ctx context.Context) ([]note.Note, error) {
-	rows, err := r.db.QueryContext(ctx, `SELECT id, title, content, color, pinned, archived, deleted, created_at, updated_at, reminder_at FROM notes WHERE deleted = 0 ORDER BY pinned DESC, updated_at DESC, id DESC`)
+	return r.listWithQuery(ctx, `SELECT id, title, content, color, pinned, archived, deleted, created_at, updated_at, reminder_at FROM notes WHERE deleted = 0 ORDER BY pinned DESC, updated_at DESC, id DESC`)
+}
+
+func (r *NoteRepository) ListAll(ctx context.Context) ([]note.Note, error) {
+	return r.listWithQuery(ctx, `SELECT id, title, content, color, pinned, archived, deleted, created_at, updated_at, reminder_at FROM notes ORDER BY pinned DESC, updated_at DESC, id DESC`)
+}
+
+func (r *NoteRepository) listWithQuery(ctx context.Context, query string) ([]note.Note, error) {
+	rows, err := r.db.QueryContext(ctx, query)
 	if err != nil {
 		return nil, fmt.Errorf("list notes: %w", err)
 	}
@@ -90,6 +94,15 @@ func (r *NoteRepository) Update(ctx context.Context, n note.Note) (note.Note, er
 	return n, nil
 }
 
+func (r *NoteRepository) SoftDelete(ctx context.Context, id int64) error {
+	nowStr := time.Now().UTC().Format(time.RFC3339Nano)
+	_, err := r.db.ExecContext(ctx, `UPDATE notes SET deleted = 1, pinned = 0, updated_at = ? WHERE id = ?`, nowStr, id)
+	if err != nil {
+		return fmt.Errorf("soft delete note: %w", err)
+	}
+	return nil
+}
+
 func (r *NoteRepository) Delete(ctx context.Context, id int64) error {
 	_, err := r.db.ExecContext(ctx, `DELETE FROM notes WHERE id = ?`, id)
 	if err != nil {
@@ -123,7 +136,8 @@ func (r *NoteRepository) Archive(ctx context.Context, id int64) error {
 }
 
 func (r *NoteRepository) Restore(ctx context.Context, id int64) error {
-	_, err := r.db.ExecContext(ctx, `UPDATE notes SET archived = 0 WHERE id = ?`, id)
+	nowStr := time.Now().UTC().Format(time.RFC3339Nano)
+	_, err := r.db.ExecContext(ctx, `UPDATE notes SET archived = 0, deleted = 0, updated_at = ? WHERE id = ?`, nowStr, id)
 	if err != nil {
 		return fmt.Errorf("restore note: %w", err)
 	}

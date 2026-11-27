@@ -10,8 +10,10 @@ import (
 
 type Repository interface {
 	List(ctx context.Context) ([]Note, error)
+	ListAll(ctx context.Context) ([]Note, error)
 	Create(ctx context.Context, n Note) (Note, error)
 	Update(ctx context.Context, n Note) (Note, error)
+	SoftDelete(ctx context.Context, id int64) error
 	Delete(ctx context.Context, id int64) error
 
 	// Pin and unpin

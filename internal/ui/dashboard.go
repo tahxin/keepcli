@@ -55,7 +55,11 @@ func RenderDashboard(width, height int, sidebarItems []string, selectedSidebar i
 		body = lipgloss.JoinHorizontal(lipgloss.Top, sidebar, main)
 	}
 
-	footer := FooterStyle(width).Render("↑↓ Nav  Enter Open  n New  e Edit  p Pin  a Archive  r Remind  d Trash  / Search  c Color  ? Help  q Quit")
+	footerText := "↑↓ Nav  Enter Open  n New  e Edit  p Pin  a Archive  r Remind  d Trash  l Labels  / Search  c Color  ? Help  q Quit"
+	if selectedSidebar == 5 {
+		footerText = "↑↓ Nav  Enter Open  r Restore  D Perm Delete  l Labels  / Search  ? Help  q Quit"
+	}
+	footer := FooterStyle(width).Render(footerText)
 	return lipgloss.JoinVertical(lipgloss.Left, header, body, footer)
 }
 

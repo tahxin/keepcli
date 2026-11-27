@@ -144,3 +144,46 @@ func TestChecklistOperationsAndReminders(t *testing.T) {
 		t.Fatalf("expected 1 item after delete, got %d", len(items))
 	}
 }
+
+func TestSoftDeleteAndRestore(t *testing.T) {
+	db := openTestDB(t)
+	repo := NewNoteRepository(db)
+	ctx := context.Background()
+
+	created, err := repo.Create(ctx, note.Note{Title: "Trash Me", Content: "Body"})
+	if err != nil {
+		t.Fatalf("create: %v", err)
+	}
+
+	if err := repo.SoftDelete(ctx, created.ID); err != nil {
+		t.Fatalf("soft delete: %v", err)
+	}
+
+	active, err := repo.List(ctx)
+	if err != nil {
+		t.Fatalf("list: %v", err)
+	}
+	if len(active) != 0 {
+		t.Fatalf("expected 0 active notes after soft delete, got %d", len(active))
+	}
+
+	all, err := repo.ListAll(ctx)
+	if err != nil {
+		t.Fatalf("list all: %v", err)
+	}
+	if len(all) != 1 || !all[0].Deleted {
+		t.Fatalf("expected 1 deleted note in ListAll, got %+v", all)
+	}
+
+	if err := repo.Restore(ctx, created.ID); err != nil {
+		t.Fatalf("restore: %v", err)
+	}
+
+	active, err = repo.List(ctx)
+	if err != nil {
+		t.Fatalf("list after restore: %v", err)
+	}
+	if len(active) != 1 || active[0].Deleted {
+		t.Fatalf("expected 1 active note after restore, got %+v", active)
+	}
+}
