@@ -6,23 +6,25 @@ KeepCLI is a local-first, keyboard-driven TUI note-taking application inspired b
 
 ## Current status
 
-**Latest on `main`: v0.5.0** (import/export JSON & CSV + CLI search + backups + checklists + reminders + pin/archive/trash + note colors + labels + fuzzy search + SQLite persistence)
+**Latest release: v1.0.0** — Complete local-first note manager with SQLite persistence, interactive TUI, labels, checklists, reminders, trash/restore, themes, config, and JSON/CSV/Markdown import/export.
 
 Implemented:
 - Interactive Bubble Tea dashboard (adapts to terminal size with single/multi-column cards)
-- Note CRUD: create, edit, delete
-- **Export** (`keepcli export <json|csv> <dest>`): dump all notes to JSON or CSV
-- **Import** (`keepcli import <json|csv> <src> [--replace]`): load notes from JSON or CSV; `--replace` updates existing notes matched by title
+- Note CRUD: create, edit, soft-delete to Trash, restore (`r`), and permanent delete (`D` with confirmation)
+- **Export** (`keepcli export <json|csv|markdown> <dest>`): dump all notes to JSON, CSV, or Markdown files
+- **Import** (`keepcli import <json|csv|markdown> <src> [--replace]`): load notes from JSON, CSV, or Markdown; `--replace` updates existing notes matched by title
 - **CLI Search** (`keepcli search <pattern>`): fuzzy-match notes by title from the command line
 - **Backup** (`keepcli --backup <path>`): snapshot the SQLite database to a file
+- **Data Dir** (`keepcli --data-dir`): print the active data directory path
 - Checklists: structured items in SQLite (`checklist_items` table), progress badge on cards (`☑ 2/5`), interactive toggle with `Space` in detail view
 - Reminders: reminder timestamps, reminder badges (`⏰ Nov 28, 09:00`), quick toggle with `r`, and dedicated Reminders sidebar filter
 - Pinning workflow (`p`): pin and unpin notes to top
 - Archive workflow (`a`): archive notes and restore
 - Note colors (`c`): customizable card color borders & editor color picker (9 terminal palette colors)
-- Labels: domain model, SQLite persistence, and note-label associations
+- Labels (`l`): interactive Label Manager modal to create, delete, and assign/unassign labels to notes
+- Themes (`t`) & Config: `auto`, `dark`, `light`, and `terminal` themes persisted in `config.json`
+- Autosave & Polish: configurable autosave on editor exit, `Tab` / `Shift+Tab` focus switching
 - Fast fuzzy search (`/`): filter notes instantaneously using `sahilm/fuzzy`
-- Note editor with title, body, and color cycling with dirty-change confirmation
 - SQLite persistence (`modernc.org/sqlite`, CGO-free)
 - Mouse support: click select/open, wheel scroll
 - Standard keyboard navigation (no Vim modes)
@@ -38,13 +40,14 @@ See [`keepcli-project-specification.md`](keepcli-project-specification.md) for t
 │   ├── app/              # Bubble Tea model/update/view
 │   ├── backup/           # Database backup utility
 │   ├── checklist/        # Checklist item domain model
-│   ├── export/           # JSON & CSV exporters
-│   ├── import/           # JSON & CSV importers
-│   ├── note/             # Note domain model/repository interface
+│   ├── config/           # User configuration (config.json)
+│   ├── export/           # JSON, CSV & Markdown exporters
+│   ├── import/           # JSON, CSV & Markdown importers
 │   ├── label/            # Label domain model/repository interface
+│   ├── note/             # Note domain model/repository interface
 │   ├── search/           # Fuzzy search utility
 │   ├── storage/          # SQLite DB/migrations/repository
-│   ├── ui/               # TUI rendering components/styles
+│   ├── ui/               # TUI rendering components/styles/themes
 │   └── version/          # Build-time version value
 ├── docs/superpowers/     # Specs and implementation plans
 ├── scripts/              # Build scripts
@@ -61,10 +64,10 @@ From repo root:
 go run .
 ```
 
-Or:
+Or try the built-in demo with temporary sample data:
 
 ```bash
-go run ./cmd/keepcli
+go run ./cmd/keepcli --demo
 ```
 
 ## Build
@@ -78,13 +81,13 @@ go build -o keepcli.exe ./cmd/keepcli
 Build with version metadata:
 
 ```bash
-go build -ldflags "-X github.com/tahxin/keepcli/internal/version.Value=v0.5.0" -o keepcli-v0.5.0.exe ./cmd/keepcli
+go build -ldflags "-X github.com/tahxin/keepcli/internal/version.Value=v1.0.0" -o keepcli-v1.0.0.exe ./cmd/keepcli
 ```
 
 Cross-platform build script (PowerShell):
 
 ```powershell
-./scripts/build.ps1 -Version v0.5.0
+./scripts/build.ps1 -Version v1.0.0
 ```
 
 ## Test
@@ -101,10 +104,12 @@ go test ./...
 # Export all notes
 keepcli export json notes.json
 keepcli export csv  notes.csv
+keepcli export markdown ./notes-md
 
 # Import notes (creates new notes; --replace updates by title match)
 keepcli import json notes.json
 keepcli import csv  notes.csv --replace
+keepcli import markdown ./notes-md
 
 # Search notes by title (fuzzy match)
 keepcli search "grocery"
@@ -114,6 +119,9 @@ keepcli --backup backup.db
 
 # Use a custom database path
 keepcli --config /path/to/my.db
+
+# Print data directory path
+keepcli --data-dir
 
 # Print version
 keepcli --version
@@ -125,19 +133,22 @@ keepcli --version
 |---|---|
 | `↑` / `↓` | Move selection / checklist item |
 | `←` / `→` | Switch focus between sidebar and notes |
-| `Enter` | Open selected note |
-| `Space` | Toggle checklist item (in detail view) |
-| `n` | New note |
+| `Tab` / `Shift+Tab` | Switch focus (dashboard) / editor field (Title / Body / Color) |
+| `Enter` | Open selected note (or toggle label in Label Manager) |
+| `Space` | Toggle checklist item (in detail view) / label |
+| `n` | New note (or new label in Label Manager) |
 | `e` | Edit selected note |
 | `p` | Toggle pin selected note |
 | `a` | Toggle archive selected note |
-| `r` | Set / clear reminder (Tomorrow 9:00 AM) |
-| `d` | Delete selected note |
+| `r` | Set / clear reminder (or restore from Trash) |
+| `d` | Move to Trash (in Trash: prompt permanent delete) |
+| `D` | Permanently delete selected note in Trash (with confirmation) |
+| `l` | Open Label Manager |
 | `/` | Search notes (fuzzy) |
 | `c` | Cycle note color |
-| `Tab` | Switch editor field (Title / Body / Color) |
+| `t` | Cycle theme (`auto` / `dark` / `light` / `terminal`) |
 | `Ctrl+S` | Save note (editor) |
-| `Esc` | Back / cancel / close help / clear search |
+| `Esc` | Back / cancel / close modal / clear search |
 | `?` | Toggle help |
 | Mouse | Click select/open, wheel scroll |
 | `q` | Quit (dashboard) |
@@ -150,6 +161,8 @@ Notes are stored in a local SQLite database at:
 - Windows: `%AppData%\keepcli\keepcli.db`
 - macOS: `~/Library/Application Support/keepcli/keepcli.db`
 - Linux: `$XDG_CONFIG_HOME/keepcli/keepcli.db` (or `~/.config/keepcli/keepcli.db`)
+
+User preferences (`theme`, `default_color`, `autosave`) are stored alongside it in `config.json`.
 
 ## CSV format
 
@@ -174,9 +187,20 @@ The CSV importer reads this exact format.
 
 ## Versioned executables
 
-Major release tags: `v0.1.0`, `v0.2.0`, `v0.3.0`, `v0.4.0`, `v0.5.0`.  
-Versioned binaries can be built into `dist/` (gitignored) using `scripts/build.ps1`.
+Release milestones:
+- `keepcli-v0.1.0.exe` — Interactive dashboard + in-memory notes
+- `keepcli-v0.2.0.exe` — Note editor + SQLite persistence
+- `keepcli-v0.3.0.exe` — Pinning, archive, trash, labels, colors
+- `keepcli-v0.4.0.exe` — Search, checklists, reminders
+- `keepcli-v0.5.0.exe` — Import, export (JSON/CSV), backups
+- `keepcli-v0.6.0.exe` — Markdown export & import
+- `keepcli-v0.7.0.exe` — Trash restore/permanent delete + Label Manager UI
+- `keepcli-v0.8.0.exe` — Themes + config (`config.json`)
+- `keepcli-v0.9.0.exe` — Polish + `Shift+Tab` + autosave + `--data-dir`
+- `keepcli-v1.0.0.exe` — Final v1.0.0 release
+
+Versioned binaries can also be built into `dist/` using `scripts/build.ps1`.
 
 ## License
 
-TBD
+MIT
