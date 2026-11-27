@@ -26,6 +26,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.selectedNote >= len(m.notes) {
 			m.selectedNote = max(0, len(m.notes)-1)
 		}
+		m.ensureNoteVisible()
 		m.errMsg = ""
 		return m, nil
 	case noteSavedMsg:
@@ -44,6 +45,11 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.statusMsg = "Saved"
 		m.errMsg = ""
+		if m.savePending {
+			m.savePending = false
+			m.closeEditor()
+		}
+		m.ensureNoteVisible()
 		return m, nil
 	case noteDeletedMsg:
 		for i := range m.notes {
@@ -57,11 +63,36 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		} else if m.selectedNote >= len(m.notes) {
 			m.selectedNote = len(m.notes) - 1
 		}
+		m.pendingDeleteNote = nil
+		m.pendingDeleteIndex = 0
 		m.statusMsg = "Deleted"
 		m.errMsg = ""
+		m.ensureNoteVisible()
 		return m, nil
 	case errMsg:
 		m.errMsg = msg.err.Error()
+		if m.savePending {
+			m.savePending = false
+			m.statusMsg = ""
+			if m.view != ViewEditor {
+				m.view = ViewEditor
+			}
+		}
+		if m.pendingDeleteNote != nil {
+			n := *m.pendingDeleteNote
+			idx := m.pendingDeleteIndex
+			if idx < 0 {
+				idx = 0
+			}
+			if idx > len(m.notes) {
+				idx = len(m.notes)
+			}
+			m.notes = append(m.notes[:idx], append([]Note{n}, m.notes[idx:]...)...)
+			m.selectedNote = idx
+			m.pendingDeleteNote = nil
+			m.pendingDeleteIndex = 0
+			m.ensureNoteVisible()
+		}
 		return m, nil
 	case tea.KeyMsg:
 		if m.view == ViewEditor {
@@ -239,7 +270,9 @@ func (m *Model) saveEditor() tea.Cmd {
 		n.Color = "default"
 	}
 	m.editorConfirmDiscard = false
-	m.closeEditor()
+	m.savePending = true
+	m.statusMsg = "Saving..."
+	m.errMsg = ""
 	repo := m.repo
 	return func() tea.Msg {
 		var (
@@ -284,7 +317,9 @@ func (m *Model) deleteSelectedNote() tea.Cmd {
 	if m.selectedNote < 0 || m.selectedNote >= len(m.notes) {
 		return nil
 	}
-	id := m.notes[m.selectedNote].ID
+	deleted := m.notes[m.selectedNote]
+	id := deleted.ID
+	idx := m.selectedNote
 	m.notes = append(m.notes[:m.selectedNote], m.notes[m.selectedNote+1:]...)
 	if len(m.notes) == 0 {
 		m.selectedNote = 0
@@ -294,6 +329,8 @@ func (m *Model) deleteSelectedNote() tea.Cmd {
 	if m.repo == nil || id == 0 {
 		return nil
 	}
+	m.pendingDeleteNote = &deleted
+	m.pendingDeleteIndex = idx
 	repo := m.repo
 	return func() tea.Msg {
 		if err := repo.Delete(context.Background(), id); err != nil {
@@ -345,12 +382,13 @@ func (m Model) updateMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 
-	if idx, ok := ui.NoteIndexAt(m.width, m.height, msg.X, msg.Y, len(m.notes)); ok {
+	if idx, ok := ui.NoteIndexAt(m.width, m.height, msg.X, msg.Y, len(m.notes), m.noteScrollOffset); ok {
 		if m.focus == FocusNotes && m.selectedNote == idx {
 			m.view = ViewDetail
 		} else {
 			m.selectedNote = idx
 			m.focus = FocusNotes
+			m.ensureNoteVisible()
 		}
 		return m, nil
 	}
@@ -386,5 +424,6 @@ func (m *Model) moveSelection(delta int) {
 			next = len(m.notes) - 1
 		}
 		m.selectedNote = next
+		m.ensureNoteVisible()
 	}
 }

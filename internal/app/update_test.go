@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 
@@ -348,26 +349,42 @@ func TestMouseClickSelectsNote(t *testing.T) {
 }
 
 type fakeRepo struct {
-	notes   []note.Note
-	created []note.Note
-	updated []note.Note
-	deleted []int64
+	notes     []note.Note
+	created   []note.Note
+	updated   []note.Note
+	deleted   []int64
+	listErr   error
+	createErr error
+	updateErr error
+	deleteErr error
 }
 
 func (f *fakeRepo) List(ctx context.Context) ([]note.Note, error) {
+	if f.listErr != nil {
+		return nil, f.listErr
+	}
 	return append([]note.Note(nil), f.notes...), nil
 }
 func (f *fakeRepo) Create(ctx context.Context, n note.Note) (note.Note, error) {
+	if f.createErr != nil {
+		return note.Note{}, f.createErr
+	}
 	n.ID = int64(len(f.created) + 1)
 	f.created = append(f.created, n)
 	f.notes = append(f.notes, n)
 	return n, nil
 }
 func (f *fakeRepo) Update(ctx context.Context, n note.Note) (note.Note, error) {
+	if f.updateErr != nil {
+		return note.Note{}, f.updateErr
+	}
 	f.updated = append(f.updated, n)
 	return n, nil
 }
 func (f *fakeRepo) Delete(ctx context.Context, id int64) error {
+	if f.deleteErr != nil {
+		return f.deleteErr
+	}
 	f.deleted = append(f.deleted, id)
 	return nil
 }
@@ -388,5 +405,120 @@ func TestSaveEditorCreatesNoteThroughRepo(t *testing.T) {
 	}
 	if len(repo.created) != 1 {
 		t.Fatalf("expected 1 created note, got %d", len(repo.created))
+	}
+}
+
+func TestSaveFailureKeepsEditorOpenWithContent(t *testing.T) {
+	repo := &fakeRepo{createErr: errors.New("db down")}
+	m := NewWithRepo(repo)
+	m.openNewEditor()
+	m.editorTitle.SetValue("Draft")
+	m.editorBody.SetValue("Body")
+	m2, cmd := m.Update(tea.KeyMsg{Type: tea.KeyCtrlS})
+	if cmd == nil {
+		t.Fatal("expected save cmd")
+	}
+	got := m2.(Model)
+	msg := cmd()
+	got2, _ := got.Update(msg)
+	final := got2.(Model)
+	if final.view != ViewEditor {
+		t.Fatalf("expected editor to remain open on save failure, got %v", final.view)
+	}
+	if final.editorTitle.Value() != "Draft" || final.editorBody.Value() != "Body" {
+		t.Fatalf("expected draft preserved, got title=%q body=%q", final.editorTitle.Value(), final.editorBody.Value())
+	}
+	if !strings.Contains(final.errMsg, "db down") {
+		t.Fatalf("expected error message, got %q", final.errMsg)
+	}
+}
+
+func TestDeleteFailureRollsBackNote(t *testing.T) {
+	repo := &fakeRepo{notes: []note.Note{{ID: 1, Title: "A", Content: ""}, {ID: 2, Title: "B", Content: ""}}, deleteErr: errors.New("db down")}
+	m := NewWithRepo(repo)
+	m.notes = []Note{{ID: 1, Title: "A"}, {ID: 2, Title: "B"}}
+	m.focus = FocusNotes
+	m.selectedNote = 0
+	m2, cmd := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'d'}})
+	if cmd == nil {
+		t.Fatal("expected delete cmd")
+	}
+	got := m2.(Model)
+	msg := cmd()
+	got2, _ := got.Update(msg)
+	final := got2.(Model)
+	if len(final.notes) != 2 {
+		t.Fatalf("expected rollback to 2 notes, got %d", len(final.notes))
+	}
+	if final.notes[0].ID != 1 {
+		t.Fatalf("expected rolled back note at index 0, got %+v", final.notes[0])
+	}
+	if !strings.Contains(final.errMsg, "db down") {
+		t.Fatalf("expected error, got %q", final.errMsg)
+	}
+}
+
+func TestDirtyEditorEscShowsDiscardConfirm(t *testing.T) {
+	m := New()
+	m.openNewEditor()
+	m.editorTitle.SetValue("x")
+	m2, _ := m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	got := m2.(Model)
+	if !got.editorConfirmDiscard {
+		t.Fatal("expected discard confirmation")
+	}
+	m3, _ := got.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'n'}})
+	if m3.(Model).view != ViewEditor {
+		t.Fatal("expected to stay in editor after cancel discard")
+	}
+	m4, _ := got.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'y'}})
+	if m4.(Model).view != ViewDashboard {
+		t.Fatal("expected dashboard after confirming discard")
+	}
+}
+
+func TestClickSelectedNoteOpensDetail(t *testing.T) {
+	m := New()
+	m.width, m.height = 100, 30
+	m.selectedNote = 1
+	m.focus = FocusNotes
+	x, y, ok := m.noteCardPoint(1)
+	if !ok {
+		t.Fatal("expected hit point")
+	}
+	m2, _ := m.Update(tea.MouseMsg{X: x, Y: y, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+	if m2.(Model).view != ViewDetail {
+		t.Fatalf("expected detail view, got %v", m2.(Model).view)
+	}
+}
+
+func TestOutOfBoundsClickIsNoop(t *testing.T) {
+	m := New()
+	m.width, m.height = 100, 30
+	m2, _ := m.Update(tea.MouseMsg{X: 99, Y: 29, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+	got := m2.(Model)
+	if got.selectedNote != m.selectedNote || got.focus != m.focus || got.view != m.view {
+		t.Fatalf("expected noop, got %+v", got)
+	}
+}
+
+func TestRepoBackedUpdateSuccessUpdatesModel(t *testing.T) {
+	repo := &fakeRepo{notes: []note.Note{{ID: 1, Title: "Old", Content: "C"}}}
+	m := NewWithRepo(repo)
+	m.notes = []Note{{ID: 1, Title: "Old", Content: "C"}}
+	m.openEditEditor(0)
+	m.editorTitle.SetValue("New")
+	m2, cmd := m.Update(tea.KeyMsg{Type: tea.KeyCtrlS})
+	if cmd == nil {
+		t.Fatal("expected cmd")
+	}
+	msg := cmd()
+	m3, _ := m2.(Model).Update(msg)
+	final := m3.(Model)
+	if final.view != ViewDashboard {
+		t.Fatalf("expected dashboard, got %v", final.view)
+	}
+	if len(final.notes) != 1 || final.notes[0].Title != "New" {
+		t.Fatalf("unexpected notes: %+v", final.notes)
 	}
 }

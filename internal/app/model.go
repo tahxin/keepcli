@@ -44,14 +44,15 @@ type Note struct {
 }
 
 type Model struct {
-	view            ViewState
-	focus           FocusArea
-	sidebarItems    []string
-	notes           []Note
-	selectedSidebar int
-	selectedNote    int
-	width           int
-	height          int
+	view             ViewState
+	focus            FocusArea
+	sidebarItems     []string
+	notes            []Note
+	selectedSidebar  int
+	selectedNote     int
+	noteScrollOffset int
+	width            int
+	height           int
 
 	editorTitle          textinput.Model
 	editorBody           textarea.Model
@@ -61,9 +62,12 @@ type Model struct {
 	editorOriginalBody   string
 	editorConfirmDiscard bool
 
-	repo      note.Repository
-	statusMsg string
-	errMsg    string
+	repo               note.Repository
+	statusMsg          string
+	errMsg             string
+	savePending        bool
+	pendingDeleteNote  *Note
+	pendingDeleteIndex int
 }
 
 type notesLoadedMsg struct{ notes []note.Note }
@@ -124,6 +128,13 @@ func NewWithRepo(repo note.Repository) Model {
 	return m
 }
 
+func NewWithStartupError(err error) Model {
+	m := newBaseModel()
+	m.notes = nil
+	m.errMsg = err.Error()
+	return m
+}
+
 func (m Model) Init() tea.Cmd {
 	if m.repo == nil {
 		return nil
@@ -147,7 +158,7 @@ func (m Model) editorDirty() bool {
 }
 
 func (m Model) noteCardPoint(index int) (x, y int, ok bool) {
-	return ui.NoteHitPoint(m.width, m.height, index, len(m.notes))
+	return ui.NoteHitPoint(m.width, m.height, index, len(m.notes), m.noteScrollOffset)
 }
 
 func appNoteFromNote(n note.Note) Note {
@@ -156,4 +167,63 @@ func appNoteFromNote(n note.Note) Note {
 
 func noteFromAppNote(n Note) note.Note {
 	return note.Note{ID: n.ID, Title: n.Title, Content: n.Content, Color: n.Color, Pinned: n.Pinned}
+}
+
+func (m *Model) ensureNoteVisible() {
+	if len(m.notes) == 0 {
+		m.noteScrollOffset = 0
+		return
+	}
+	cols, visibleRows := noteGridLayout(m.width, m.height)
+	row := m.selectedNote / cols
+	if row < m.noteScrollOffset {
+		m.noteScrollOffset = row
+	}
+	if row >= m.noteScrollOffset+visibleRows {
+		m.noteScrollOffset = row - visibleRows + 1
+	}
+	maxStart := ((len(m.notes) - 1) / cols) - visibleRows + 1
+	if maxStart < 0 {
+		maxStart = 0
+	}
+	if m.noteScrollOffset > maxStart {
+		m.noteScrollOffset = maxStart
+	}
+	if m.noteScrollOffset < 0 {
+		m.noteScrollOffset = 0
+	}
+}
+
+func noteGridLayout(width, height int) (cols, visibleRows int) {
+	if width <= 0 {
+		width = 80
+	}
+	sidebarWidth := 20
+	if width < 60 {
+		sidebarWidth = 16
+	}
+	if width < 40 {
+		sidebarWidth = 0
+	}
+	mainWidth := width - sidebarWidth - 2
+	if mainWidth < 20 {
+		mainWidth = width - 2
+	}
+	cardWidth := 34
+	if mainWidth < 45 {
+		cardWidth = mainWidth - 4
+	}
+	if cardWidth < 18 {
+		cardWidth = 18
+	}
+	cols = 2
+	if mainWidth < 72 || cardWidth >= mainWidth-6 {
+		cols = 1
+	}
+	cardHeight := 6
+	visibleRows = (height - 6) / cardHeight
+	if visibleRows < 1 {
+		visibleRows = 1
+	}
+	return cols, visibleRows
 }

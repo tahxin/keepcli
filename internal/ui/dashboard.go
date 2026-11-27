@@ -13,7 +13,7 @@ type Note struct {
 	Pinned  bool
 }
 
-func RenderDashboard(width, height int, sidebarItems []string, selectedSidebar int, sidebarFocused bool, notes []Note, selectedNote int, notesFocused bool) string {
+func RenderDashboard(width, height int, sidebarItems []string, selectedSidebar int, sidebarFocused bool, notes []Note, selectedNote int, notesFocused bool, scrollOffset int) string {
 	if width <= 0 {
 		width = 80
 	}
@@ -41,7 +41,7 @@ func RenderDashboard(width, height int, sidebarItems []string, selectedSidebar i
 		sidebar = renderSidebar(sidebarItems, selectedSidebar, sidebarFocused, sidebarWidth)
 	}
 
-	main := renderMain(notes, selectedNote, notesFocused, mainWidth)
+	main := renderMain(notes, selectedNote, notesFocused, mainWidth, height, scrollOffset)
 
 	body := main
 	if sidebarWidth > 0 {
@@ -70,7 +70,7 @@ func renderSidebar(items []string, selected int, focused bool, width int) string
 	return SidebarStyle(width).Render(content)
 }
 
-func renderMain(notes []Note, selectedNote int, notesFocused bool, width int) string {
+func renderMain(notes []Note, selectedNote int, notesFocused bool, width, height, scrollOffset int) string {
 	titleText := "MY NOTES"
 	if notesFocused {
 		titleText = "▸ MY NOTES"
@@ -93,10 +93,31 @@ func renderMain(notes []Note, selectedNote int, notesFocused bool, width int) st
 	if width < 72 || cardWidth >= width-6 {
 		cols = 1
 	}
+	cardHeight := 6
+	visibleRows := (height - 6) / cardHeight
+	if visibleRows < 1 {
+		visibleRows = 1
+	}
+	startRow := scrollOffset
+	if startRow < 0 {
+		startRow = 0
+	}
+	maxStart := ((len(notes) - 1) / cols) - visibleRows + 1
+	if maxStart < 0 {
+		maxStart = 0
+	}
+	if startRow > maxStart {
+		startRow = maxStart
+	}
+	startIdx := startRow * cols
+	endIdx := startIdx + visibleRows*cols
+	if endIdx > len(notes) {
+		endIdx = len(notes)
+	}
 
-	cards := make([]string, 0, len(notes))
-	for i, n := range notes {
-		cards = append(cards, renderCard(n, i == selectedNote, notesFocused, cardWidth))
+	cards := make([]string, 0, endIdx-startIdx)
+	for i := startIdx; i < endIdx; i++ {
+		cards = append(cards, renderCard(notes[i], i == selectedNote, notesFocused, cardWidth))
 	}
 
 	var grid string
@@ -177,7 +198,7 @@ func dashboardLayout(width, height int) (sidebarWidth, mainX, bodyY int) {
 	return sidebarWidth, mainX, bodyY
 }
 
-func NoteHitPoint(width, height, noteIndex, noteCount int) (x, y int, ok bool) {
+func NoteHitPoint(width, height, noteIndex, noteCount, scrollOffset int) (x, y int, ok bool) {
 	if noteIndex < 0 || noteIndex >= noteCount {
 		return 0, 0, false
 	}
@@ -200,7 +221,10 @@ func NoteHitPoint(width, height, noteIndex, noteCount int) (x, y int, ok bool) {
 	cardHeight := 6
 	titleY := bodyY + 1
 	gridY := titleY + 1
-	row := noteIndex / cols
+	row := noteIndex/cols - scrollOffset
+	if row < 0 {
+		return 0, 0, false
+	}
 	col := noteIndex % cols
 	x = mainX + 1 + col*cardWidth + 2
 	y = gridY + row*cardHeight + 1
@@ -220,7 +244,7 @@ func SidebarHitIndex(width, height, y int, itemCount int) (int, bool) {
 	return idx, true
 }
 
-func NoteIndexAt(width, height, x, y, noteCount int) (int, bool) {
+func NoteIndexAt(width, height, x, y, noteCount, scrollOffset int) (int, bool) {
 	if noteCount <= 0 {
 		return 0, false
 	}
@@ -247,7 +271,7 @@ func NoteIndexAt(width, height, x, y, noteCount int) (int, bool) {
 		return 0, false
 	}
 	relY := y - gridY
-	row := relY / cardHeight
+	row := relY/cardHeight + scrollOffset
 	relX := x - (mainX + 1)
 	if relX < 0 {
 		return 0, false

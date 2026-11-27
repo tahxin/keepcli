@@ -14,13 +14,13 @@ import (
 func main() {
 	dbPath, err := defaultDBPath()
 	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
+		runStartupError(err)
+		return
 	}
 	db, err := storage.Open(dbPath)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
+		runStartupError(fmt.Errorf("open database %s: %w", dbPath, err))
+		return
 	}
 	defer db.Close()
 
@@ -28,6 +28,15 @@ func main() {
 	p := tea.NewProgram(app.NewWithRepo(repo), tea.WithMouseCellMotion())
 	if _, err := p.Run(); err != nil {
 		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+}
+
+func runStartupError(err error) {
+	p := tea.NewProgram(app.NewWithStartupError(err), tea.WithMouseCellMotion())
+	if _, runErr := p.Run(); runErr != nil {
+		fmt.Fprintln(os.Stderr, err)
+		fmt.Fprintln(os.Stderr, runErr)
 		os.Exit(1)
 	}
 }

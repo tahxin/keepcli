@@ -20,7 +20,7 @@ func (m Model) View() string {
 		for _, n := range m.notes {
 			notes = append(notes, ui.Note{Title: n.Title, Content: n.Content, Labels: n.Labels, Pinned: n.Pinned})
 		}
-		out := ui.RenderDashboard(m.width, m.height, m.sidebarItems, m.selectedSidebar, m.focus == FocusSidebar, notes, m.selectedNote, m.focus == FocusNotes)
+		out := ui.RenderDashboard(m.width, m.height, m.sidebarItems, m.selectedSidebar, m.focus == FocusSidebar, notes, m.selectedNote, m.focus == FocusNotes, m.noteScrollOffset)
 		if m.errMsg != "" {
 			return out + "\nError: " + m.errMsg
 		}
