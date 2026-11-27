@@ -1,8 +1,11 @@
 package app
 
 import (
+	"context"
+
 	tea "github.com/charmbracelet/bubbletea"
 
+	"github.com/tahxin/keepcli/internal/note"
 	"github.com/tahxin/keepcli/internal/ui"
 )
 
@@ -15,6 +18,51 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case tea.MouseMsg:
 		return m.updateMouse(msg)
+	case notesLoadedMsg:
+		m.notes = make([]Note, 0, len(msg.notes))
+		for _, n := range msg.notes {
+			m.notes = append(m.notes, appNoteFromNote(n))
+		}
+		if m.selectedNote >= len(m.notes) {
+			m.selectedNote = max(0, len(m.notes)-1)
+		}
+		m.errMsg = ""
+		return m, nil
+	case noteSavedMsg:
+		appN := appNoteFromNote(msg.note)
+		if msg.created {
+			m.notes = append([]Note{appN}, m.notes...)
+			m.selectedNote = 0
+		} else {
+			for i := range m.notes {
+				if m.notes[i].ID == appN.ID {
+					m.notes[i] = appN
+					m.selectedNote = i
+					break
+				}
+			}
+		}
+		m.statusMsg = "Saved"
+		m.errMsg = ""
+		return m, nil
+	case noteDeletedMsg:
+		for i := range m.notes {
+			if m.notes[i].ID == msg.id {
+				m.notes = append(m.notes[:i], m.notes[i+1:]...)
+				break
+			}
+		}
+		if len(m.notes) == 0 {
+			m.selectedNote = 0
+		} else if m.selectedNote >= len(m.notes) {
+			m.selectedNote = len(m.notes) - 1
+		}
+		m.statusMsg = "Deleted"
+		m.errMsg = ""
+		return m, nil
+	case errMsg:
+		m.errMsg = msg.err.Error()
+		return m, nil
 	case tea.KeyMsg:
 		if m.view == ViewEditor {
 			return m.updateEditor(msg)
@@ -62,7 +110,8 @@ func (m Model) updateGlobal(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case "d":
 		if m.view == ViewDashboard && m.focus == FocusNotes && len(m.notes) > 0 {
-			m.deleteSelectedNote()
+			cmd := m.deleteSelectedNote()
+			return m, cmd
 		}
 		return m, nil
 	case "up":
@@ -107,8 +156,8 @@ func (m Model) updateEditor(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 		return m, tea.Quit
 	case "ctrl+s":
-		m.saveEditor()
-		return m, nil
+		cmd := m.saveEditor()
+		return m, cmd
 	case "esc":
 		if m.editorDirty() {
 			m.editorConfirmDiscard = true
@@ -162,19 +211,55 @@ func (m *Model) openEditEditor(index int) {
 	m.view = ViewEditor
 }
 
-func (m *Model) saveEditor() {
+func (m *Model) saveEditor() tea.Cmd {
 	title := m.editorTitle.Value()
 	content := m.editorBody.Value()
-	if m.editorEditingIndex >= 0 && m.editorEditingIndex < len(m.notes) {
-		m.notes[m.editorEditingIndex].Title = title
-		m.notes[m.editorEditingIndex].Content = content
-		m.selectedNote = m.editorEditingIndex
-	} else {
-		m.notes = append([]Note{{Title: title, Content: content, Color: "default"}}, m.notes...)
-		m.selectedNote = 0
+	if m.repo == nil {
+		if m.editorEditingIndex >= 0 && m.editorEditingIndex < len(m.notes) {
+			m.notes[m.editorEditingIndex].Title = title
+			m.notes[m.editorEditingIndex].Content = content
+			m.selectedNote = m.editorEditingIndex
+		} else {
+			m.notes = append([]Note{{Title: title, Content: content, Color: "default"}}, m.notes...)
+			m.selectedNote = 0
+		}
+		m.editorConfirmDiscard = false
+		m.closeEditor()
+		return nil
+	}
+
+	var n Note
+	created := m.editorEditingIndex < 0
+	if !created && m.editorEditingIndex >= 0 && m.editorEditingIndex < len(m.notes) {
+		n = m.notes[m.editorEditingIndex]
+	}
+	n.Title = title
+	n.Content = content
+	if n.Color == "" {
+		n.Color = "default"
 	}
 	m.editorConfirmDiscard = false
 	m.closeEditor()
+	repo := m.repo
+	return func() tea.Msg {
+		var (
+			saved note.Note
+			err   error
+		)
+		if created {
+			saved, err = repo.Create(context.Background(), noteFromAppNote(n))
+		} else {
+			saved, err = repo.Update(context.Background(), noteFromAppNote(n))
+		}
+		if err != nil {
+			return errMsg{err: err}
+		}
+		return noteSavedMsg{note: saved, created: created}
+	}
+}
+
+func (m *Model) saveEditorCmd() tea.Cmd {
+	return m.saveEditor()
 }
 
 func (m *Model) closeEditor() {
@@ -195,17 +280,26 @@ func (m *Model) switchEditorField() {
 	m.editorTitle.Focus()
 }
 
-func (m *Model) deleteSelectedNote() {
+func (m *Model) deleteSelectedNote() tea.Cmd {
 	if m.selectedNote < 0 || m.selectedNote >= len(m.notes) {
-		return
+		return nil
 	}
+	id := m.notes[m.selectedNote].ID
 	m.notes = append(m.notes[:m.selectedNote], m.notes[m.selectedNote+1:]...)
 	if len(m.notes) == 0 {
 		m.selectedNote = 0
-		return
-	}
-	if m.selectedNote >= len(m.notes) {
+	} else if m.selectedNote >= len(m.notes) {
 		m.selectedNote = len(m.notes) - 1
+	}
+	if m.repo == nil || id == 0 {
+		return nil
+	}
+	repo := m.repo
+	return func() tea.Msg {
+		if err := repo.Delete(context.Background(), id); err != nil {
+			return errMsg{err: err}
+		}
+		return noteDeletedMsg{id: id}
 	}
 }
 

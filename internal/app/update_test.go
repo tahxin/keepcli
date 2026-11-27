@@ -1,10 +1,13 @@
 package app
 
 import (
+	"context"
 	"strings"
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
+
+	"github.com/tahxin/keepcli/internal/note"
 )
 
 func TestQuitWithQ(t *testing.T) {
@@ -341,5 +344,49 @@ func TestMouseClickSelectsNote(t *testing.T) {
 	got := m2.(Model)
 	if got.selectedNote != 1 {
 		t.Fatalf("expected selected note 1, got %d", got.selectedNote)
+	}
+}
+
+type fakeRepo struct {
+	notes   []note.Note
+	created []note.Note
+	updated []note.Note
+	deleted []int64
+}
+
+func (f *fakeRepo) List(ctx context.Context) ([]note.Note, error) {
+	return append([]note.Note(nil), f.notes...), nil
+}
+func (f *fakeRepo) Create(ctx context.Context, n note.Note) (note.Note, error) {
+	n.ID = int64(len(f.created) + 1)
+	f.created = append(f.created, n)
+	f.notes = append(f.notes, n)
+	return n, nil
+}
+func (f *fakeRepo) Update(ctx context.Context, n note.Note) (note.Note, error) {
+	f.updated = append(f.updated, n)
+	return n, nil
+}
+func (f *fakeRepo) Delete(ctx context.Context, id int64) error {
+	f.deleted = append(f.deleted, id)
+	return nil
+}
+
+func TestSaveEditorCreatesNoteThroughRepo(t *testing.T) {
+	repo := &fakeRepo{}
+	m := NewWithRepo(repo)
+	m.openNewEditor()
+	m.editorTitle.SetValue("Hello")
+	m.editorBody.SetValue("World")
+	cmd := m.saveEditorCmd()
+	if cmd == nil {
+		t.Fatal("expected save cmd")
+	}
+	msg := cmd()
+	if msg == nil {
+		t.Fatal("expected msg")
+	}
+	if len(repo.created) != 1 {
+		t.Fatalf("expected 1 created note, got %d", len(repo.created))
 	}
 }

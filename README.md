@@ -6,16 +6,17 @@ KeepCLI is a local-first, keyboard-driven TUI note-taking application inspired b
 
 ## Current status
 
-**v0.1.0 dashboard slice (Phase 0 + Phase 1 prototype)**
+**v0.2.0 slice (Phase 2 + Phase 3 + basic mouse)**
 
-Implemented in this slice:
+Implemented:
 - Interactive Bubble Tea dashboard
-- Header, sidebar, and sample note cards
+- In-memory/editor note CRUD: create, edit, delete
+- Note editor with title/body, save/cancel, dirty-change confirmation
+- SQLite persistence (`modernc.org/sqlite`, CGO-free)
+- Basic mouse support: click select/open, wheel scroll
 - Standard keyboard navigation (no Vim modes)
-- Note detail view and help screen
-- Hardcoded in-memory sample notes
 
-Not implemented yet (planned in later phases): note editor CRUD, SQLite persistence, labels/colors/search persistence, checklists, reminders, import/export.
+Not implemented yet (planned): labels/colors/search persistence, checklists, reminders, import/export, full pin/archive/trash workflows.
 
 See [`keepcli-project-specification.md`](keepcli-project-specification.md) for the full product spec and roadmap.
 
@@ -43,23 +44,37 @@ go vet ./...
 go test ./...
 ```
 
-## Keyboard shortcuts
+## Keyboard and mouse shortcuts
 
 | Key | Action |
 |---|---|
 | `↑` / `↓` | Move selection |
 | `←` / `→` | Switch focus between sidebar and notes |
 | `Enter` | Open selected note |
-| `Esc` | Back / close help/detail |
+| `n` | New note |
+| `e` | Edit selected note |
+| `d` | Delete selected note |
+| `Tab` | Switch editor field |
+| `Ctrl+S` | Save note (editor) |
+| `Esc` | Back / cancel / close help |
 | `?` | Toggle help |
+| Mouse | Click select/open, wheel scroll |
 | `q` | Quit (dashboard) |
 | `Ctrl+C` | Quit |
+
+## Data storage
+
+Notes are stored in a local SQLite database at:
+
+- Windows: `%AppData%\keepcli\keepcli.db` (via `os.UserConfigDir()`)
+- macOS: `~/Library/Application Support/keepcli/keepcli.db`
+- Linux: `$XDG_CONFIG_HOME/keepcli/keepcli.db` (or `~/.config/keepcli/keepcli.db`)
 
 ## Project docs
 
 - Spec: [`keepcli-project-specification.md`](keepcli-project-specification.md)
-- v0.1.0 design: [`docs/superpowers/specs/2026-05-17-v0.1.0-dashboard-design.md`](docs/superpowers/specs/2026-05-17-v0.1.0-dashboard-design.md)
-- v0.1.0 plan: [`docs/superpowers/plans/2026-05-17-v0.1.0-dashboard.md`](docs/superpowers/plans/2026-05-17-v0.1.0-dashboard.md)
+- v0.2.0 design: [`docs/superpowers/specs/2026-05-17-v0.2.0-editor-sqlite-mouse-design.md`](docs/superpowers/specs/2026-05-17-v0.2.0-editor-sqlite-mouse-design.md)
+- v0.2.0 plan: [`docs/superpowers/plans/2026-05-17-v0.2.0-editor-sqlite-mouse.md`](docs/superpowers/plans/2026-05-17-v0.2.0-editor-sqlite-mouse.md)
 
 ## License
 
