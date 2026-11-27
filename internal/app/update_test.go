@@ -8,6 +8,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
+	"github.com/tahxin/keepcli/internal/label"
 	"github.com/tahxin/keepcli/internal/note"
 )
 
@@ -54,7 +55,7 @@ func TestDashboardViewContainsCoreSections(t *testing.T) {
 	m.width = 100
 	m.height = 30
 	out := m.View()
-	for _, want := range []string{"KEEPCLI", "Notes", "Pinned", "Reminders", "Labels", "Archive", "Trash"} {
+	for _, want := range []string{"keepcli", "Notes", "Pinned", "Reminders", "Labels", "Archive", "Trash"} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("view missing %q", want)
 		}
@@ -155,10 +156,10 @@ func TestFocusedNotesPaneUsesDistinctMarker(t *testing.T) {
 	outFocused := m.View()
 	m.focus = FocusSidebar
 	outUnfocused := m.View()
-	if !strings.Contains(outFocused, "▸ MY NOTES") {
+	if !strings.Contains(outFocused, "▸ keepcli") {
 		t.Fatalf("expected focused notes marker, got: %q", outFocused)
 	}
-	if strings.Contains(outUnfocused, "▸ MY NOTES") {
+	if strings.Contains(outUnfocused, "▸ keepcli") {
 		t.Fatalf("did not expect focused notes marker when sidebar focused, got: %q", outUnfocused)
 	}
 }
@@ -388,6 +389,14 @@ func (f *fakeRepo) Delete(ctx context.Context, id int64) error {
 	f.deleted = append(f.deleted, id)
 	return nil
 }
+func (f *fakeRepo) Pin(ctx context.Context, id int64) error { return nil }
+func (f *fakeRepo) Unpin(ctx context.Context, id int64) error { return nil }
+func (f *fakeRepo) Archive(ctx context.Context, id int64) error { return nil }
+func (f *fakeRepo) Restore(ctx context.Context, id int64) error { return nil }
+func (f *fakeRepo) AssignLabel(ctx context.Context, noteID, labelID int64) error { return nil }
+func (f *fakeRepo) RemoveLabel(ctx context.Context, noteID, labelID int64) error { return nil }
+func (f *fakeRepo) GetNoteLabels(ctx context.Context, noteID int64) ([]label.Label, error) { return nil, nil }
+
 
 func TestSaveEditorCreatesNoteThroughRepo(t *testing.T) {
 	repo := &fakeRepo{}

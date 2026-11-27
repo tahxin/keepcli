@@ -6,6 +6,34 @@ import (
 	"github.com/charmbracelet/lipgloss"
 )
 
+// UI Styles
+func HeaderStyle(w int) lipgloss.Style { return lipgloss.NewStyle().Bold(true).Padding(0, 1) }
+func MutedStyle() lipgloss.Style { return lipgloss.NewStyle().Faint(true) }
+func ColorAccent() lipgloss.Color { return lipgloss.Color("#4D9DE0") }
+func CardStyle(selected, focused bool, w int) lipgloss.Style {
+	if selected {
+		if focused {
+			return lipgloss.NewStyle().Background(lipgloss.Color("#3a3a3a")).Foreground(lipgloss.Color("#ffffff"))
+		} else {
+			return lipgloss.NewStyle().Background(lipgloss.Color("#2a2a2a")).Foreground(lipgloss.Color("#bbbbbb"))
+		}
+	}
+	return lipgloss.NewStyle().Background(lipgloss.Color("#1a1a1a")).Foreground(lipgloss.Color("#bbbbbb"))
+}
+func SidebarStyle(w int) lipgloss.Style { return lipgloss.NewStyle().Background(lipgloss.Color("#1a1a1a")) }
+func SidebarSectionTitleStyle() lipgloss.Style { return lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("#bbbbbb")) }
+func SidebarItemStyle(selected, focused bool) lipgloss.Style {
+	if selected {
+		if focused {
+			return lipgloss.NewStyle().Background(lipgloss.Color("#3a3a3a")).Foreground(lipgloss.Color("#ffffff"))
+		} else {
+			return lipgloss.NewStyle().Background(lipgloss.Color("#2a2a2a")).Foreground(lipgloss.Color("#bbbbbb"))
+		}
+	}
+	return lipgloss.NewStyle().Foreground(lipgloss.Color("#bbbbbb"))
+}
+func FooterStyle(w int) lipgloss.Style { return lipgloss.NewStyle().Faint(true).Padding(0, 1) }
+
 type Note struct {
 	Title   string
 	Content string
@@ -21,7 +49,7 @@ func RenderDashboard(width, height int, sidebarItems []string, selectedSidebar i
 		height = 24
 	}
 
-	header := HeaderStyle(width).Render("◈ KEEPCLI") + "\n" + MutedStyle().Render("  Your thoughts, organized in the terminal.")
+	header := HeaderStyle(width).Render("◈ keepcli") + "\n" + MutedStyle().Render("  Your thoughts, organized in the terminal.")
 
 	sidebarWidth := 20
 	if width < 60 {
@@ -38,7 +66,19 @@ func RenderDashboard(width, height int, sidebarItems []string, selectedSidebar i
 
 	var sidebar string
 	if sidebarWidth > 0 {
-		sidebar = renderSidebar(sidebarItems, selectedSidebar, sidebarFocused, sidebarWidth)
+		// Build sidebar sections
+		sections := []struct{Title string; Items []string}{
+			{Title: "Notes", Items: []string{"All", "Pinned", "Archive", "Trash"}},
+			{Title: "Labels", Items: []string{"Work", "Personal", "Ideas"}},
+		}
+		// Update selected section based on sidebar index
+		for i, s := range sections {
+			if i == selectedSidebar {
+				s.Selected = 0
+				s.Focused = sidebarFocused
+			}
+		}
+		sidebar = renderSidebar(sections, sidebarWidth)
 	}
 
 	main := renderMain(notes, selectedNote, notesFocused, mainWidth, height, scrollOffset)
@@ -48,9 +88,8 @@ func RenderDashboard(width, height int, sidebarItems []string, selectedSidebar i
 		body = lipgloss.JoinHorizontal(lipgloss.Top, sidebar, main)
 	}
 
-	footer := FooterStyle(width).Render("↑↓ Nav  Enter Open  n New  e Edit  d Delete  ? Help  q Quit")
+	footer := FooterStyle(width).Render("↑↓ Nav  Enter Open  n New  e Edit  p Pin  a Archive  d Trash  ? Help  q Quit")
 	return lipgloss.JoinVertical(lipgloss.Left, header, body, footer)
-}
 
 func renderSidebar(items []string, selected int, focused bool, width int) string {
 	lines := make([]string, 0, len(items)+2)
@@ -71,9 +110,9 @@ func renderSidebar(items []string, selected int, focused bool, width int) string
 }
 
 func renderMain(notes []Note, selectedNote int, notesFocused bool, width, height, scrollOffset int) string {
-	titleText := "MY NOTES"
+	titleText := "keepcli"
 	if notesFocused {
-		titleText = "▸ MY NOTES"
+		titleText = "▸ keepcli"
 	}
 	title := lipgloss.NewStyle().Bold(true).Padding(0, 1).Render(titleText)
 	if len(notes) == 0 {
@@ -138,7 +177,7 @@ func renderMain(notes []Note, selectedNote int, notesFocused bool, width, height
 	return lipgloss.NewStyle().Padding(0, 1).Render(lipgloss.JoinVertical(lipgloss.Left, title, grid))
 }
 
-func renderCard(n Note, selected, focused bool, width int) string {
+}}
 	title := strings.TrimSpace(n.Title)
 	if title == "" {
 		title = "Untitled note"
