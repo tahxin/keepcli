@@ -2,10 +2,12 @@ package app
 
 import (
 	"context"
+	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/tahxin/keepcli/internal/note"
+	"github.com/tahxin/keepcli/internal/search"
 	"github.com/tahxin/keepcli/internal/ui"
 )
 
@@ -23,6 +25,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		for _, n := range msg.notes {
 			m.notes = append(m.notes, appNoteFromNote(n))
 		}
+		m.allNotes = append([]Note(nil), m.notes...)
 		if m.selectedNote >= len(m.notes) {
 			m.selectedNote = max(0, len(m.notes)-1)
 		}
@@ -43,6 +46,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				}
 			}
 		}
+		m.allNotes = append([]Note(nil), m.notes...)
 		m.statusMsg = "Saved"
 		m.errMsg = ""
 		if m.savePending {
@@ -58,6 +62,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				break
 			}
 		}
+		m.allNotes = append([]Note(nil), m.notes...)
 		if len(m.notes) == 0 {
 			m.selectedNote = 0
 		} else if m.selectedNote >= len(m.notes) {
@@ -88,6 +93,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				idx = len(m.notes)
 			}
 			m.notes = append(m.notes[:idx], append([]Note{n}, m.notes[idx:]...)...)
+			m.allNotes = append([]Note(nil), m.notes...)
 			m.selectedNote = idx
 			m.pendingDeleteNote = nil
 			m.pendingDeleteIndex = 0
@@ -96,109 +102,206 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case tea.KeyMsg:
 		if m.view == ViewEditor {
-			return m.updateEditor(msg)
+			return (&m).updateEditor(msg)
 		}
-		return m.updateGlobal(msg)
+		return (&m).updateGlobal(msg)
 	}
 	return m, nil
 }
 
-func (m Model) updateGlobal(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+func (m *Model) updateGlobal(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+	if m.searchActive && m.view == ViewDashboard {
+		switch msg.String() {
+		case "esc":
+			m.searchActive = false
+			m.searchInput.Blur()
+			m.searchInput.SetValue("")
+			if m.allNotes != nil {
+				m.notes = append([]Note(nil), m.allNotes...)
+				m.allNotes = nil
+			}
+			return *m, nil
+		case "enter":
+			m.searchActive = false
+			m.searchInput.Blur()
+			m.focus = FocusNotes
+			return *m, nil
+		default:
+			var cmd tea.Cmd
+			m.searchInput, cmd = m.searchInput.Update(msg)
+			m.applyFuzzySearch()
+			return *m, cmd
+		}
+	}
+
 	switch msg.String() {
 	case "ctrl+c":
-		return m, tea.Quit
+		return *m, tea.Quit
 	case "q":
 		if m.view == ViewDashboard {
-			return m, tea.Quit
+			return *m, tea.Quit
 		}
-		return m, nil
+		return *m, nil
 	case "?":
 		if m.view == ViewDashboard {
 			m.view = ViewHelp
 		} else if m.view == ViewHelp {
 			m.view = ViewDashboard
 		}
-		return m, nil
+		return *m, nil
 	case "esc":
+		if m.searchInput.Value() != "" {
+			m.searchInput.SetValue("")
+			if m.allNotes != nil {
+				m.notes = append([]Note(nil), m.allNotes...)
+				m.allNotes = nil
+			} else if m.repo != nil {
+				return *m, m.loadNotesCmd()
+			}
+			return *m, nil
+		}
 		if m.view == ViewDetail || m.view == ViewHelp {
 			m.view = ViewDashboard
 		}
-		return m, nil
+		return *m, nil
+	case "/":
+		if m.view == ViewDashboard {
+			m.searchActive = true
+			if m.allNotes == nil {
+				m.allNotes = append([]Note(nil), m.notes...)
+			}
+			m.searchInput.SetValue("")
+			m.searchInput.Focus()
+			return *m, nil
+		}
+		return *m, nil
 	case "enter":
 		if m.view == ViewDashboard && m.focus == FocusNotes && len(m.notes) > 0 {
 			m.view = ViewDetail
 		}
-		return m, nil
+		return *m, nil
 	case "n":
 		if m.view == ViewDashboard {
 			m.openNewEditor()
 		}
-		return m, nil
+		return *m, nil
 	case "e":
 		if m.view == ViewDashboard && m.focus == FocusNotes && len(m.notes) > 0 {
 			m.openEditEditor(m.selectedNote)
 		}
-		return m, nil
+		return *m, nil
+	case "p":
+		if m.view == ViewDashboard && m.focus == FocusNotes && len(m.notes) > 0 {
+			cmd := m.togglePinSelectedNote()
+			return *m, cmd
+		}
+		return *m, nil
+	case "a":
+		if m.view == ViewDashboard && m.focus == FocusNotes && len(m.notes) > 0 {
+			cmd := m.toggleArchiveSelectedNote()
+			return *m, cmd
+		}
+		return *m, nil
+	case "c":
+		if m.view == ViewDashboard && m.focus == FocusNotes && len(m.notes) > 0 {
+			cmd := m.cycleColorSelectedNote()
+			return *m, cmd
+		}
+		return *m, nil
 	case "d":
 		if m.view == ViewDashboard && m.focus == FocusNotes && len(m.notes) > 0 {
 			cmd := m.deleteSelectedNote()
-			return m, cmd
+			return *m, cmd
 		}
-		return m, nil
+		return *m, nil
 	case "up":
 		m.moveSelection(-1)
-		return m, nil
+		return *m, nil
 	case "down":
 		m.moveSelection(1)
-		return m, nil
+		return *m, nil
 	case "left":
 		if m.view == ViewDashboard && m.focus == FocusNotes {
 			m.focus = FocusSidebar
 		}
-		return m, nil
+		return *m, nil
 	case "right":
 		if m.view == ViewDashboard && m.focus == FocusSidebar {
 			m.focus = FocusNotes
 		}
-		return m, nil
+		return *m, nil
 	}
-	return m, nil
+	return *m, nil
 }
 
-func (m Model) updateEditor(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+func (m *Model) applyFuzzySearch() {
+	if m.allNotes == nil {
+		m.allNotes = append([]Note(nil), m.notes...)
+	}
+	pattern := strings.TrimSpace(m.searchInput.Value())
+	if pattern == "" {
+		m.notes = append([]Note(nil), m.allNotes...)
+		m.selectedNote = 0
+		m.ensureNoteVisible()
+		return
+	}
+	domainNotes := make([]note.Note, 0, len(m.allNotes))
+	for _, n := range m.allNotes {
+		domainNotes = append(domainNotes, noteFromAppNote(n))
+	}
+	matched := search.FuzzyMatchNotes(domainNotes, pattern)
+	matchedApp := make([]Note, 0, len(matched))
+	for _, mn := range matched {
+		matchedApp = append(matchedApp, appNoteFromNote(mn))
+	}
+	m.notes = matchedApp
+	m.selectedNote = 0
+	m.ensureNoteVisible()
+}
+
+func (m *Model) updateEditor(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	if m.editorConfirmDiscard {
 		switch msg.String() {
 		case "y", "Y", "enter":
 			m.editorConfirmDiscard = false
 			m.closeEditor()
-			return m, nil
+			return *m, nil
 		case "n", "N", "esc":
 			m.editorConfirmDiscard = false
-			return m, nil
+			return *m, nil
 		}
-		return m, nil
+		return *m, nil
 	}
 
 	switch msg.String() {
 	case "ctrl+c":
 		if m.editorDirty() {
 			m.editorConfirmDiscard = true
-			return m, nil
+			return *m, nil
 		}
-		return m, tea.Quit
+		return *m, tea.Quit
 	case "ctrl+s":
 		cmd := m.saveEditor()
-		return m, cmd
+		return *m, cmd
 	case "esc":
 		if m.editorDirty() {
 			m.editorConfirmDiscard = true
-			return m, nil
+			return *m, nil
 		}
 		m.closeEditor()
-		return m, nil
+		return *m, nil
 	case "tab", "shift+tab":
 		m.switchEditorField()
-		return m, nil
+		return *m, nil
+	}
+
+	if m.editorField == EditorFieldColor {
+		switch msg.String() {
+		case "c", "C", "space", " ", "left", "right":
+			m.editorColor = NextColor(m.editorColor)
+			return *m, nil
+		}
+		return *m, nil
 	}
 
 	var cmd tea.Cmd
@@ -207,14 +310,16 @@ func (m Model) updateEditor(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	} else {
 		m.editorBody, cmd = m.editorBody.Update(msg)
 	}
-	return m, cmd
+	return *m, cmd
 }
 
 func (m *Model) openNewEditor() {
 	m.editorTitle.SetValue("")
 	m.editorBody.SetValue("")
+	m.editorColor = "default"
 	m.editorOriginalTitle = ""
 	m.editorOriginalBody = ""
+	m.editorOriginalColor = "default"
 	m.editorEditingIndex = -1
 	m.editorField = EditorFieldTitle
 	m.editorConfirmDiscard = false
@@ -231,8 +336,14 @@ func (m *Model) openEditEditor(index int) {
 	n := m.notes[index]
 	m.editorTitle.SetValue(n.Title)
 	m.editorBody.SetValue(n.Content)
+	color := n.Color
+	if color == "" {
+		color = "default"
+	}
+	m.editorColor = color
 	m.editorOriginalTitle = n.Title
 	m.editorOriginalBody = n.Content
+	m.editorOriginalColor = color
 	m.editorEditingIndex = index
 	m.editorField = EditorFieldTitle
 	m.editorConfirmDiscard = false
@@ -245,15 +356,21 @@ func (m *Model) openEditEditor(index int) {
 func (m *Model) saveEditor() tea.Cmd {
 	title := m.editorTitle.Value()
 	content := m.editorBody.Value()
+	color := m.editorColor
+	if color == "" {
+		color = "default"
+	}
 	if m.repo == nil {
 		if m.editorEditingIndex >= 0 && m.editorEditingIndex < len(m.notes) {
 			m.notes[m.editorEditingIndex].Title = title
 			m.notes[m.editorEditingIndex].Content = content
+			m.notes[m.editorEditingIndex].Color = color
 			m.selectedNote = m.editorEditingIndex
 		} else {
-			m.notes = append([]Note{{Title: title, Content: content, Color: "default"}}, m.notes...)
+			m.notes = append([]Note{{Title: title, Content: content, Color: color}}, m.notes...)
 			m.selectedNote = 0
 		}
+		m.allNotes = append([]Note(nil), m.notes...)
 		m.editorConfirmDiscard = false
 		m.closeEditor()
 		return nil
@@ -266,9 +383,7 @@ func (m *Model) saveEditor() tea.Cmd {
 	}
 	n.Title = title
 	n.Content = content
-	if n.Color == "" {
-		n.Color = "default"
-	}
+	n.Color = color
 	m.editorConfirmDiscard = false
 	m.savePending = true
 	m.statusMsg = "Saving..."
@@ -302,15 +417,102 @@ func (m *Model) closeEditor() {
 }
 
 func (m *Model) switchEditorField() {
-	if m.editorField == EditorFieldTitle {
+	switch m.editorField {
+	case EditorFieldTitle:
 		m.editorField = EditorFieldBody
 		m.editorTitle.Blur()
 		m.editorBody.Focus()
-		return
+	case EditorFieldBody:
+		m.editorField = EditorFieldColor
+		m.editorTitle.Blur()
+		m.editorBody.Blur()
+	case EditorFieldColor:
+		m.editorField = EditorFieldTitle
+		m.editorBody.Blur()
+		m.editorTitle.Focus()
 	}
-	m.editorField = EditorFieldTitle
-	m.editorBody.Blur()
-	m.editorTitle.Focus()
+}
+
+func (m *Model) togglePinSelectedNote() tea.Cmd {
+	if m.selectedNote < 0 || m.selectedNote >= len(m.notes) {
+		return nil
+	}
+	m.notes[m.selectedNote].Pinned = !m.notes[m.selectedNote].Pinned
+	pinned := m.notes[m.selectedNote].Pinned
+	id := m.notes[m.selectedNote].ID
+	if pinned {
+		m.statusMsg = "Pinned"
+	} else {
+		m.statusMsg = "Unpinned"
+	}
+	if m.repo == nil || id == 0 {
+		return nil
+	}
+	repo := m.repo
+	return func() tea.Msg {
+		var err error
+		if pinned {
+			err = repo.Pin(context.Background(), id)
+		} else {
+			err = repo.Unpin(context.Background(), id)
+		}
+		if err != nil {
+			return errMsg{err: err}
+		}
+		return nil
+	}
+}
+
+func (m *Model) toggleArchiveSelectedNote() tea.Cmd {
+	if m.selectedNote < 0 || m.selectedNote >= len(m.notes) {
+		return nil
+	}
+	m.notes[m.selectedNote].Archived = !m.notes[m.selectedNote].Archived
+	archived := m.notes[m.selectedNote].Archived
+	id := m.notes[m.selectedNote].ID
+	if archived {
+		m.statusMsg = "Archived"
+	} else {
+		m.statusMsg = "Restored"
+	}
+	if m.repo == nil || id == 0 {
+		return nil
+	}
+	repo := m.repo
+	return func() tea.Msg {
+		var err error
+		if archived {
+			err = repo.Archive(context.Background(), id)
+		} else {
+			err = repo.Restore(context.Background(), id)
+		}
+		if err != nil {
+			return errMsg{err: err}
+		}
+		return nil
+	}
+}
+
+func (m *Model) cycleColorSelectedNote() tea.Cmd {
+	if m.selectedNote < 0 || m.selectedNote >= len(m.notes) {
+		return nil
+	}
+	next := NextColor(m.notes[m.selectedNote].Color)
+	m.notes[m.selectedNote].Color = next
+	m.statusMsg = "Color: " + next
+	id := m.notes[m.selectedNote].ID
+	if m.repo == nil || id == 0 {
+		return nil
+	}
+	repo := m.repo
+	n := noteFromAppNote(m.notes[m.selectedNote])
+	return func() tea.Msg {
+		_, err := repo.Update(context.Background(), n)
+		if err != nil {
+			return errMsg{err: err}
+		}
+		return nil
+	}
 }
 
 func (m *Model) deleteSelectedNote() tea.Cmd {
@@ -321,11 +523,13 @@ func (m *Model) deleteSelectedNote() tea.Cmd {
 	id := deleted.ID
 	idx := m.selectedNote
 	m.notes = append(m.notes[:m.selectedNote], m.notes[m.selectedNote+1:]...)
+	m.allNotes = append([]Note(nil), m.notes...)
 	if len(m.notes) == 0 {
 		m.selectedNote = 0
 	} else if m.selectedNote >= len(m.notes) {
 		m.selectedNote = len(m.notes) - 1
 	}
+	m.ensureNoteVisible()
 	if m.repo == nil || id == 0 {
 		return nil
 	}

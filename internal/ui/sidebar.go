@@ -1,18 +1,24 @@
 package ui
 
 import (
+	"strings"
+
 	"github.com/charmbracelet/lipgloss"
 )
 
 // Sidebar section types
 type SidebarSection struct {
-	Title string
-	Items []string
+	Title    string
+	Items    []string
 	Selected int
-	Focused bool
+	Focused  bool
 }
 
-func renderSidebar(sections []SidebarSection, width int) string {
+func SidebarSectionTitleStyle() lipgloss.Style {
+	return lipgloss.NewStyle().Bold(true).Foreground(ColorAccent)
+}
+
+func RenderSidebarSections(sections []SidebarSection, width int) string {
 	lines := make([]string, 0, len(sections)*5)
 	for _, section := range sections {
 		if section.Title != "" {

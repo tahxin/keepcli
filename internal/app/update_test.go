@@ -389,14 +389,15 @@ func (f *fakeRepo) Delete(ctx context.Context, id int64) error {
 	f.deleted = append(f.deleted, id)
 	return nil
 }
-func (f *fakeRepo) Pin(ctx context.Context, id int64) error { return nil }
-func (f *fakeRepo) Unpin(ctx context.Context, id int64) error { return nil }
-func (f *fakeRepo) Archive(ctx context.Context, id int64) error { return nil }
-func (f *fakeRepo) Restore(ctx context.Context, id int64) error { return nil }
+func (f *fakeRepo) Pin(ctx context.Context, id int64) error                      { return nil }
+func (f *fakeRepo) Unpin(ctx context.Context, id int64) error                    { return nil }
+func (f *fakeRepo) Archive(ctx context.Context, id int64) error                  { return nil }
+func (f *fakeRepo) Restore(ctx context.Context, id int64) error                  { return nil }
 func (f *fakeRepo) AssignLabel(ctx context.Context, noteID, labelID int64) error { return nil }
 func (f *fakeRepo) RemoveLabel(ctx context.Context, noteID, labelID int64) error { return nil }
-func (f *fakeRepo) GetNoteLabels(ctx context.Context, noteID int64) ([]label.Label, error) { return nil, nil }
-
+func (f *fakeRepo) GetNoteLabels(ctx context.Context, noteID int64) ([]label.Label, error) {
+	return nil, nil
+}
 
 func TestSaveEditorCreatesNoteThroughRepo(t *testing.T) {
 	repo := &fakeRepo{}
@@ -529,5 +530,138 @@ func TestRepoBackedUpdateSuccessUpdatesModel(t *testing.T) {
 	}
 	if len(final.notes) != 1 || final.notes[0].Title != "New" {
 		t.Fatalf("unexpected notes: %+v", final.notes)
+	}
+}
+
+func TestTogglePinSelectedNote(t *testing.T) {
+	m := New()
+	m.focus = FocusNotes
+	m.selectedNote = 0
+	if m.notes[0].Pinned {
+		t.Fatal("expected note 0 to start unpinned")
+	}
+	m2, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'p'}})
+	got := m2.(Model)
+	if !got.notes[0].Pinned {
+		t.Fatal("expected note 0 to be pinned after pressing 'p'")
+	}
+	if got.statusMsg != "Pinned" {
+		t.Fatalf("expected status 'Pinned', got %q", got.statusMsg)
+	}
+	m3, _ := got.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'p'}})
+	got2 := m3.(Model)
+	if got2.notes[0].Pinned {
+		t.Fatal("expected note 0 to be unpinned after pressing 'p' again")
+	}
+	if got2.statusMsg != "Unpinned" {
+		t.Fatalf("expected status 'Unpinned', got %q", got2.statusMsg)
+	}
+}
+
+func TestToggleArchiveSelectedNote(t *testing.T) {
+	m := New()
+	m.focus = FocusNotes
+	m.selectedNote = 0
+	if m.notes[0].Archived {
+		t.Fatal("expected note 0 to start unarchived")
+	}
+	m2, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'a'}})
+	got := m2.(Model)
+	if !got.notes[0].Archived {
+		t.Fatal("expected note 0 to be archived after pressing 'a'")
+	}
+	if got.statusMsg != "Archived" {
+		t.Fatalf("expected status 'Archived', got %q", got.statusMsg)
+	}
+	m3, _ := got.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'a'}})
+	got2 := m3.(Model)
+	if got2.notes[0].Archived {
+		t.Fatal("expected note 0 to be restored after pressing 'a' again")
+	}
+	if got2.statusMsg != "Restored" {
+		t.Fatalf("expected status 'Restored', got %q", got2.statusMsg)
+	}
+}
+
+func TestCycleColorSelectedNote(t *testing.T) {
+	m := New()
+	m.focus = FocusNotes
+	m.selectedNote = 0
+	m.notes[0].Color = "default"
+	m2, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'c'}})
+	got := m2.(Model)
+	if got.notes[0].Color == "default" {
+		t.Fatal("expected color to change from default")
+	}
+	if !strings.HasPrefix(got.statusMsg, "Color: ") {
+		t.Fatalf("expected Color status, got %q", got.statusMsg)
+	}
+}
+
+func TestFuzzySearchInDashboard(t *testing.T) {
+	m := New()
+	m.notes = []Note{
+		{Title: "Golang TUI Project", Content: "Bubble Tea and Charm"},
+		{Title: "Groceries", Content: "Apples, Milk, Bread"},
+	}
+	m2, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
+	got := m2.(Model)
+	if !got.searchActive {
+		t.Fatal("expected searchActive to be true after pressing '/'")
+	}
+
+	// Type query "milk"
+	for _, r := range "milk" {
+		m2, _ = got.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
+		got = m2.(Model)
+	}
+	if len(got.notes) != 1 || got.notes[0].Title != "Groceries" {
+		t.Fatalf("expected 1 fuzzy matched note 'Groceries', got %+v", got.notes)
+	}
+
+	// Press Esc to exit search
+	m3, _ := got.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	got2 := m3.(Model)
+	if got2.searchActive {
+		t.Fatal("expected searchActive to be false after Esc")
+	}
+}
+
+func TestEditorColorFieldAndSave(t *testing.T) {
+	m := New()
+	m.openNewEditor()
+	m.editorTitle.SetValue("Note with Color")
+	m.editorBody.SetValue("Content here")
+
+	// Tab from Title -> Body
+	m2, _ := m.Update(tea.KeyMsg{Type: tea.KeyTab})
+	got := m2.(Model)
+	if got.editorField != EditorFieldBody {
+		t.Fatalf("expected EditorFieldBody, got %v", got.editorField)
+	}
+
+	// Tab from Body -> Color
+	m3, _ := got.Update(tea.KeyMsg{Type: tea.KeyTab})
+	got2 := m3.(Model)
+	if got2.editorField != EditorFieldColor {
+		t.Fatalf("expected EditorFieldColor, got %v", got2.editorField)
+	}
+
+	// Space to cycle color
+	m4, _ := got2.Update(tea.KeyMsg{Type: tea.KeySpace})
+	got3 := m4.(Model)
+	if got3.editorColor == "default" {
+		t.Fatal("expected editor color to change from default")
+	}
+	chosenColor := got3.editorColor
+
+	// Ctrl+S to save
+	m5, _ := got3.Update(tea.KeyMsg{Type: tea.KeyCtrlS})
+	saved := m5.(Model)
+	if saved.view != ViewDashboard {
+		t.Fatalf("expected dashboard view after save, got %v", saved.view)
+	}
+	if len(saved.notes) == 0 || saved.notes[0].Color != chosenColor {
+		t.Fatalf("expected saved note with color %q, got %+v", chosenColor, saved.notes[0])
 	}
 }

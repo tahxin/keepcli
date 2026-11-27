@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"strings"
 
 	"github.com/charmbracelet/bubbles/textarea"
 	"github.com/charmbracelet/bubbles/textinput"
@@ -32,15 +33,29 @@ type EditorField int
 const (
 	EditorFieldTitle EditorField = iota
 	EditorFieldBody
+	EditorFieldColor
 )
 
+var AvailableColors = []string{"default", "red", "orange", "yellow", "green", "teal", "blue", "purple", "pink"}
+
+func NextColor(current string) string {
+	for i, c := range AvailableColors {
+		if strings.EqualFold(c, current) {
+			return AvailableColors[(i+1)%len(AvailableColors)]
+		}
+	}
+	return "red"
+}
+
 type Note struct {
-	ID      int64
-	Title   string
-	Content string
-	Color   string
-	Pinned  bool
-	Labels  []string
+	ID       int64
+	Title    string
+	Content  string
+	Color    string
+	Pinned   bool
+	Archived bool
+	Deleted  bool
+	Labels   []string
 }
 
 type Model struct {
@@ -48,18 +63,24 @@ type Model struct {
 	focus            FocusArea
 	sidebarItems     []string
 	notes            []Note
+	allNotes         []Note
 	selectedSidebar  int
 	selectedNote     int
 	noteScrollOffset int
 	width            int
 	height           int
 
+	searchActive bool
+	searchInput  textinput.Model
+
 	editorTitle          textinput.Model
 	editorBody           textarea.Model
+	editorColor          string
 	editorField          EditorField
 	editorEditingIndex   int // -1 for new note
 	editorOriginalTitle  string
 	editorOriginalBody   string
+	editorOriginalColor  string
 	editorConfirmDiscard bool
 
 	repo               note.Repository
@@ -90,6 +111,11 @@ func newBaseModel() Model {
 	ta.SetWidth(60)
 	ta.SetHeight(8)
 
+	si := textinput.New()
+	si.Placeholder = "Search notes (fuzzy)..."
+	si.CharLimit = 100
+	si.Width = 40
+
 	return Model{
 		view:  ViewDashboard,
 		focus: FocusNotes,
@@ -103,8 +129,10 @@ func newBaseModel() Model {
 		},
 		selectedSidebar:    0,
 		selectedNote:       0,
+		searchInput:        si,
 		editorTitle:        ti,
 		editorBody:         ta,
+		editorColor:        "default",
 		editorField:        EditorFieldTitle,
 		editorEditingIndex: -1,
 	}
@@ -154,7 +182,7 @@ func (m Model) loadNotesCmd() tea.Cmd {
 }
 
 func (m Model) editorDirty() bool {
-	return m.editorTitle.Value() != m.editorOriginalTitle || m.editorBody.Value() != m.editorOriginalBody
+	return m.editorTitle.Value() != m.editorOriginalTitle || m.editorBody.Value() != m.editorOriginalBody || m.editorColor != m.editorOriginalColor
 }
 
 func (m Model) noteCardPoint(index int) (x, y int, ok bool) {
@@ -162,11 +190,29 @@ func (m Model) noteCardPoint(index int) (x, y int, ok bool) {
 }
 
 func appNoteFromNote(n note.Note) Note {
-	return Note{ID: n.ID, Title: n.Title, Content: n.Content, Color: n.Color, Pinned: n.Pinned}
+	return Note{
+		ID:       n.ID,
+		Title:    n.Title,
+		Content:  n.Content,
+		Color:    n.Color,
+		Pinned:   n.Pinned,
+		Archived: n.Archived,
+		Deleted:  n.Deleted,
+		Labels:   n.Labels,
+	}
 }
 
 func noteFromAppNote(n Note) note.Note {
-	return note.Note{ID: n.ID, Title: n.Title, Content: n.Content, Color: n.Color, Pinned: n.Pinned}
+	return note.Note{
+		ID:       n.ID,
+		Title:    n.Title,
+		Content:  n.Content,
+		Color:    n.Color,
+		Pinned:   n.Pinned,
+		Archived: n.Archived,
+		Deleted:  n.Deleted,
+		Labels:   n.Labels,
+	}
 }
 
 func (m *Model) ensureNoteVisible() {

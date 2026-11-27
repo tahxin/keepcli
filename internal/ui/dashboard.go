@@ -6,39 +6,14 @@ import (
 	"github.com/charmbracelet/lipgloss"
 )
 
-// UI Styles
-func HeaderStyle(w int) lipgloss.Style { return lipgloss.NewStyle().Bold(true).Padding(0, 1) }
-func MutedStyle() lipgloss.Style { return lipgloss.NewStyle().Faint(true) }
-func ColorAccent() lipgloss.Color { return lipgloss.Color("#4D9DE0") }
-func CardStyle(selected, focused bool, w int) lipgloss.Style {
-	if selected {
-		if focused {
-			return lipgloss.NewStyle().Background(lipgloss.Color("#3a3a3a")).Foreground(lipgloss.Color("#ffffff"))
-		} else {
-			return lipgloss.NewStyle().Background(lipgloss.Color("#2a2a2a")).Foreground(lipgloss.Color("#bbbbbb"))
-		}
-	}
-	return lipgloss.NewStyle().Background(lipgloss.Color("#1a1a1a")).Foreground(lipgloss.Color("#bbbbbb"))
-}
-func SidebarStyle(w int) lipgloss.Style { return lipgloss.NewStyle().Background(lipgloss.Color("#1a1a1a")) }
-func SidebarSectionTitleStyle() lipgloss.Style { return lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("#bbbbbb")) }
-func SidebarItemStyle(selected, focused bool) lipgloss.Style {
-	if selected {
-		if focused {
-			return lipgloss.NewStyle().Background(lipgloss.Color("#3a3a3a")).Foreground(lipgloss.Color("#ffffff"))
-		} else {
-			return lipgloss.NewStyle().Background(lipgloss.Color("#2a2a2a")).Foreground(lipgloss.Color("#bbbbbb"))
-		}
-	}
-	return lipgloss.NewStyle().Foreground(lipgloss.Color("#bbbbbb"))
-}
-func FooterStyle(w int) lipgloss.Style { return lipgloss.NewStyle().Faint(true).Padding(0, 1) }
-
 type Note struct {
-	Title   string
-	Content string
-	Labels  []string
-	Pinned  bool
+	Title    string
+	Content  string
+	Color    string
+	Labels   []string
+	Pinned   bool
+	Archived bool
+	Deleted  bool
 }
 
 func RenderDashboard(width, height int, sidebarItems []string, selectedSidebar int, sidebarFocused bool, notes []Note, selectedNote int, notesFocused bool, scrollOffset int) string {
@@ -66,19 +41,7 @@ func RenderDashboard(width, height int, sidebarItems []string, selectedSidebar i
 
 	var sidebar string
 	if sidebarWidth > 0 {
-		// Build sidebar sections
-		sections := []struct{Title string; Items []string}{
-			{Title: "Notes", Items: []string{"All", "Pinned", "Archive", "Trash"}},
-			{Title: "Labels", Items: []string{"Work", "Personal", "Ideas"}},
-		}
-		// Update selected section based on sidebar index
-		for i, s := range sections {
-			if i == selectedSidebar {
-				s.Selected = 0
-				s.Focused = sidebarFocused
-			}
-		}
-		sidebar = renderSidebar(sections, sidebarWidth)
+		sidebar = renderSidebar(sidebarItems, selectedSidebar, sidebarFocused, sidebarWidth)
 	}
 
 	main := renderMain(notes, selectedNote, notesFocused, mainWidth, height, scrollOffset)
@@ -88,8 +51,9 @@ func RenderDashboard(width, height int, sidebarItems []string, selectedSidebar i
 		body = lipgloss.JoinHorizontal(lipgloss.Top, sidebar, main)
 	}
 
-	footer := FooterStyle(width).Render("↑↓ Nav  Enter Open  n New  e Edit  p Pin  a Archive  d Trash  ? Help  q Quit")
+	footer := FooterStyle(width).Render("↑↓ Nav  Enter Open  n New  e Edit  p Pin  a Archive  d Trash  / Search  ? Help  q Quit")
 	return lipgloss.JoinVertical(lipgloss.Left, header, body, footer)
+}
 
 func renderSidebar(items []string, selected int, focused bool, width int) string {
 	lines := make([]string, 0, len(items)+2)
@@ -177,7 +141,30 @@ func renderMain(notes []Note, selectedNote int, notesFocused bool, width, height
 	return lipgloss.NewStyle().Padding(0, 1).Render(lipgloss.JoinVertical(lipgloss.Left, title, grid))
 }
 
-}}
+func NoteBorderColor(colorName string) (lipgloss.TerminalColor, bool) {
+	switch strings.ToLower(colorName) {
+	case "red":
+		return lipgloss.Color("#EF4444"), true
+	case "orange":
+		return lipgloss.Color("#F97316"), true
+	case "yellow":
+		return lipgloss.Color("#F59E0B"), true
+	case "green":
+		return lipgloss.Color("#10B981"), true
+	case "teal":
+		return lipgloss.Color("#14B8A6"), true
+	case "blue":
+		return lipgloss.Color("#3B82F6"), true
+	case "purple":
+		return lipgloss.Color("#8B5CF6"), true
+	case "pink":
+		return lipgloss.Color("#EC4899"), true
+	default:
+		return nil, false
+	}
+}
+
+func renderCard(n Note, selected, focused bool, width int) string {
 	title := strings.TrimSpace(n.Title)
 	if title == "" {
 		title = "Untitled note"
@@ -201,7 +188,13 @@ func renderMain(notes []Note, selectedNote int, notesFocused bool, width, height
 		parts = append(parts, lipgloss.NewStyle().Foreground(ColorAccent).Render(truncate(labels, width-6)))
 	}
 	body := strings.Join(parts, "\n")
-	return CardStyle(selected, focused, width).Render(body)
+	style := CardStyle(selected, focused, width)
+	if !(selected && focused) {
+		if c, ok := NoteBorderColor(n.Color); ok {
+			style = style.BorderForeground(c)
+		}
+	}
+	return style.Render(body)
 }
 
 func truncate(s string, max int) string {

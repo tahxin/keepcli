@@ -78,5 +78,3 @@ func TestDeleteNote(t *testing.T) {
 		t.Fatalf("expected 0 notes, got %+v", notes)
 	}
 }
-
-

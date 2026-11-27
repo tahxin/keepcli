@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/tahxin/keepcli/internal/note"
 	"github.com/tahxin/keepcli/internal/label"
+	"github.com/tahxin/keepcli/internal/note"
 )
 
 type NoteRepository struct {
@@ -35,6 +35,15 @@ func (r *NoteRepository) List(ctx context.Context) ([]note.Note, error) {
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("list notes rows: %w", err)
+	}
+	for i := range notes {
+		lbls, err := r.GetNoteLabels(ctx, notes[i].ID)
+		if err == nil && len(lbls) > 0 {
+			notes[i].Labels = make([]string, 0, len(lbls))
+			for _, l := range lbls {
+				notes[i].Labels = append(notes[i].Labels, l.Name)
+			}
+		}
 	}
 	return notes, nil
 }
@@ -205,4 +214,3 @@ func timePtrToString(t *time.Time) any {
 type scanner interface {
 	Scan(dest ...any) error
 }
-

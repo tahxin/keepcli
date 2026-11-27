@@ -55,4 +55,3 @@ func TestLabelRepositoryCRUDAndAssignment(t *testing.T) {
 		t.Fatalf("delete label: %v", err)
 	}
 }
-

@@ -10,6 +10,7 @@ type Note struct {
 	Pinned     bool
 	Archived   bool
 	Deleted    bool
+	Labels     []string
 	CreatedAt  time.Time
 	UpdatedAt  time.Time
 	ReminderAt *time.Time

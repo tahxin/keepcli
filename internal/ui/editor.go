@@ -6,7 +6,7 @@ import (
 	"github.com/charmbracelet/lipgloss"
 )
 
-func RenderEditor(width, height int, titleView, bodyView string, titleFocused, editing, confirmDiscard bool) string {
+func RenderEditor(width, height int, titleView, bodyView, color string, titleFocused, colorFocused, editing, confirmDiscard bool) string {
 	if width <= 0 {
 		width = 80
 	}
@@ -25,10 +25,18 @@ func RenderEditor(width, height int, titleView, bodyView string, titleFocused, e
 
 	titleLabel := "Title:"
 	bodyLabel := "Body:"
+	colorLabel := "Color:"
 	if titleFocused {
 		titleLabel = "▸ Title:"
+	} else if colorFocused {
+		colorLabel = "▸ Color:"
 	} else {
 		bodyLabel = "▸ Body:"
+	}
+
+	colorDisplay := "[" + color + "]"
+	if c, ok := NoteBorderColor(color); ok {
+		colorDisplay = lipgloss.NewStyle().Foreground(c).Render("[" + color + "]")
 	}
 
 	parts := []string{
@@ -39,6 +47,8 @@ func RenderEditor(width, height int, titleView, bodyView string, titleFocused, e
 		"",
 		MutedStyle().Render(bodyLabel),
 		bodyView,
+		"",
+		MutedStyle().Render(colorLabel) + " " + colorDisplay + " " + MutedStyle().Render("(Space/c to cycle)"),
 		"",
 		MutedStyle().Render("Tab Switch field  Ctrl+S Save  Esc Cancel"),
 	}
