@@ -7,6 +7,8 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
+	"github.com/tahxin/keepcli/internal/config"
+	"github.com/tahxin/keepcli/internal/label"
 	"github.com/tahxin/keepcli/internal/note"
 	"github.com/tahxin/keepcli/internal/search"
 	"github.com/tahxin/keepcli/internal/ui"
@@ -22,21 +24,25 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.MouseMsg:
 		return m.updateMouse(msg)
 	case notesLoadedMsg:
-		m.notes = make([]Note, 0, len(msg.notes))
+		m.allNotes = make([]Note, 0, len(msg.notes))
 		for _, n := range msg.notes {
-			m.notes = append(m.notes, appNoteFromNote(n))
+			m.allNotes = append(m.allNotes, appNoteFromNote(n))
 		}
-		m.allNotes = append([]Note(nil), m.notes...)
-		if m.selectedNote >= len(m.notes) {
-			m.selectedNote = max(0, len(m.notes)-1)
+		m.applySidebarFilter()
+		m.errMsg = ""
+		return m, nil
+	case labelsLoadedMsg:
+		m.labels = msg.labels
+		if m.selectedLabel >= len(m.labels) {
+			m.selectedLabel = max(0, len(m.labels)-1)
 		}
-		m.ensureNoteVisible()
 		m.errMsg = ""
 		return m, nil
 	case noteSavedMsg:
 		appN := appNoteFromNote(msg.note)
 		if msg.created {
 			m.notes = append([]Note{appN}, m.notes...)
+			m.allNotes = append([]Note{appN}, m.allNotes...)
 			m.selectedNote = 0
 		} else {
 			for i := range m.notes {
@@ -46,8 +52,13 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					break
 				}
 			}
+			for i := range m.allNotes {
+				if m.allNotes[i].ID == appN.ID {
+					m.allNotes[i] = appN
+					break
+				}
+			}
 		}
-		m.allNotes = append([]Note(nil), m.notes...)
 		m.statusMsg = "Saved"
 		m.errMsg = ""
 		if m.savePending {
@@ -63,7 +74,6 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				break
 			}
 		}
-		m.allNotes = append([]Note(nil), m.notes...)
 		if len(m.notes) == 0 {
 			m.selectedNote = 0
 		} else if m.selectedNote >= len(m.notes) {
@@ -71,7 +81,24 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.pendingDeleteNote = nil
 		m.pendingDeleteIndex = 0
-		m.statusMsg = "Deleted"
+		if m.selectedSidebar == 5 {
+			for i := range m.allNotes {
+				if m.allNotes[i].ID == msg.id {
+					m.allNotes = append(m.allNotes[:i], m.allNotes[i+1:]...)
+					break
+				}
+			}
+			m.statusMsg = "Permanently deleted"
+		} else {
+			for i := range m.allNotes {
+				if m.allNotes[i].ID == msg.id {
+					m.allNotes[i].Deleted = true
+					m.allNotes[i].Pinned = false
+					break
+				}
+			}
+			m.statusMsg = "Moved to Trash"
+		}
 		m.errMsg = ""
 		m.ensureNoteVisible()
 		return m, nil
@@ -105,12 +132,25 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.view == ViewEditor {
 			return (&m).updateEditor(msg)
 		}
+		if m.view == ViewLabelManager {
+			return (&m).updateLabelManager(msg)
+		}
 		return (&m).updateGlobal(msg)
 	}
 	return m, nil
 }
 
 func (m *Model) updateGlobal(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+	if m.confirmPermDelete && m.view == ViewDashboard {
+		m.confirmPermDelete = false
+		if msg.String() == "y" || msg.String() == "Y" {
+			cmd := m.permanentDeleteSelectedNote()
+			return *m, cmd
+		}
+		m.statusMsg = "Permanent delete cancelled"
+		return *m, nil
+	}
+
 	if m.searchActive && m.view == ViewDashboard {
 		switch msg.String() {
 		case "esc":
@@ -145,7 +185,7 @@ func (m *Model) updateGlobal(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return *m, nil
 	case "?":
 		switch m.view {
-case ViewDashboard:
+		case ViewDashboard:
 			m.view = ViewHelp
 		case ViewHelp:
 			m.view = ViewDashboard
@@ -211,6 +251,10 @@ case ViewDashboard:
 		return *m, nil
 	case "r":
 		if m.view == ViewDashboard && m.focus == FocusNotes && len(m.notes) > 0 {
+			if m.selectedSidebar == 5 {
+				cmd := m.restoreSelectedNote()
+				return *m, cmd
+			}
 			cmd := m.toggleReminderSelectedNote()
 			return *m, cmd
 		}
@@ -221,10 +265,42 @@ case ViewDashboard:
 			return *m, cmd
 		}
 		return *m, nil
+	case "t":
+		if m.view == ViewDashboard {
+			m.theme = ui.ApplyTheme(ui.NextTheme(m.theme))
+			m.statusMsg = "Theme: " + m.theme
+			if m.configFilePath != "" {
+				_ = config.Save(m.configFilePath, config.Config{
+					Theme:        m.theme,
+					DefaultColor: m.defaultColor,
+					Autosave:     m.autosave,
+				})
+			}
+			return *m, nil
+		}
+		return *m, nil
+	case "l":
+		if m.view == ViewDashboard {
+			cmd := m.openLabelManager()
+			return *m, cmd
+		}
+		return *m, nil
 	case "d":
 		if m.view == ViewDashboard && m.focus == FocusNotes && len(m.notes) > 0 {
+			if m.selectedSidebar == 5 {
+				m.confirmPermDelete = true
+				m.statusMsg = "Permanently delete note? Press y to confirm, any other key to cancel."
+				return *m, nil
+			}
 			cmd := m.deleteSelectedNote()
 			return *m, cmd
+		}
+		return *m, nil
+	case "D":
+		if m.view == ViewDashboard && m.focus == FocusNotes && len(m.notes) > 0 && m.selectedSidebar == 5 {
+			m.confirmPermDelete = true
+			m.statusMsg = "Permanently delete note? Press y to confirm, any other key to cancel."
+			return *m, nil
 		}
 		return *m, nil
 	case "up":
@@ -253,6 +329,15 @@ case ViewDashboard:
 	case "right":
 		if m.view == ViewDashboard && m.focus == FocusSidebar {
 			m.focus = FocusNotes
+		}
+		return *m, nil
+	case "tab", "shift+tab":
+		if m.view == ViewDashboard {
+			if m.focus == FocusSidebar {
+				m.focus = FocusNotes
+			} else {
+				m.focus = FocusSidebar
+			}
 		}
 		return *m, nil
 	}
@@ -310,6 +395,11 @@ func (m *Model) updateEditor(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return *m, cmd
 	case "esc":
 		if m.editorDirty() {
+			if m.autosave {
+				m.statusMsg = "Saving..."
+				cmd := m.saveEditor()
+				return *m, cmd
+			}
 			m.editorConfirmDiscard = true
 			return *m, nil
 		}
@@ -341,7 +431,11 @@ func (m *Model) updateEditor(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 func (m *Model) openNewEditor() {
 	m.editorTitle.SetValue("")
 	m.editorBody.SetValue("")
-	m.editorColor = "default"
+	if m.defaultColor != "" {
+		m.editorColor = m.defaultColor
+	} else {
+		m.editorColor = "default"
+	}
 	m.editorOriginalTitle = ""
 	m.editorOriginalBody = ""
 	m.editorOriginalColor = "default"
@@ -606,12 +700,87 @@ func (m *Model) deleteSelectedNote() tea.Cmd {
 	id := deleted.ID
 	idx := m.selectedNote
 	m.notes = append(m.notes[:m.selectedNote], m.notes[m.selectedNote+1:]...)
-	m.allNotes = append([]Note(nil), m.notes...)
+	for i := range m.allNotes {
+		if (id != 0 && m.allNotes[i].ID == id) || (id == 0 && m.allNotes[i].Title == deleted.Title && m.allNotes[i].Content == deleted.Content) {
+			m.allNotes[i].Deleted = true
+			m.allNotes[i].Pinned = false
+			break
+		}
+	}
 	if len(m.notes) == 0 {
 		m.selectedNote = 0
 	} else if m.selectedNote >= len(m.notes) {
 		m.selectedNote = len(m.notes) - 1
 	}
+	m.statusMsg = "Moved to Trash"
+	m.ensureNoteVisible()
+	if m.repo == nil || id == 0 {
+		return nil
+	}
+	m.pendingDeleteNote = &deleted
+	m.pendingDeleteIndex = idx
+	repo := m.repo
+	return func() tea.Msg {
+		if err := repo.SoftDelete(context.Background(), id); err != nil {
+			return errMsg{err: err}
+		}
+		return noteDeletedMsg{id: id}
+	}
+}
+
+func (m *Model) restoreSelectedNote() tea.Cmd {
+	if m.selectedNote < 0 || m.selectedNote >= len(m.notes) {
+		return nil
+	}
+	restored := m.notes[m.selectedNote]
+	id := restored.ID
+	m.notes = append(m.notes[:m.selectedNote], m.notes[m.selectedNote+1:]...)
+	for i := range m.allNotes {
+		if (id != 0 && m.allNotes[i].ID == id) || (id == 0 && m.allNotes[i].Title == restored.Title && m.allNotes[i].Content == restored.Content) {
+			m.allNotes[i].Deleted = false
+			m.allNotes[i].Archived = false
+			break
+		}
+	}
+	if len(m.notes) == 0 {
+		m.selectedNote = 0
+	} else if m.selectedNote >= len(m.notes) {
+		m.selectedNote = len(m.notes) - 1
+	}
+	m.statusMsg = "Restored from Trash"
+	m.ensureNoteVisible()
+	if m.repo == nil || id == 0 {
+		return nil
+	}
+	repo := m.repo
+	return func() tea.Msg {
+		if err := repo.Restore(context.Background(), id); err != nil {
+			return errMsg{err: err}
+		}
+		return nil
+	}
+}
+
+func (m *Model) permanentDeleteSelectedNote() tea.Cmd {
+	if m.selectedNote < 0 || m.selectedNote >= len(m.notes) {
+		return nil
+	}
+	deleted := m.notes[m.selectedNote]
+	id := deleted.ID
+	idx := m.selectedNote
+	m.notes = append(m.notes[:m.selectedNote], m.notes[m.selectedNote+1:]...)
+	for i := range m.allNotes {
+		if (id != 0 && m.allNotes[i].ID == id) || (id == 0 && m.allNotes[i].Title == deleted.Title && m.allNotes[i].Content == deleted.Content) {
+			m.allNotes = append(m.allNotes[:i], m.allNotes[i+1:]...)
+			break
+		}
+	}
+	if len(m.notes) == 0 {
+		m.selectedNote = 0
+	} else if m.selectedNote >= len(m.notes) {
+		m.selectedNote = len(m.notes) - 1
+	}
+	m.statusMsg = "Permanently deleted"
 	m.ensureNoteVisible()
 	if m.repo == nil || id == 0 {
 		return nil
@@ -624,6 +793,202 @@ func (m *Model) deleteSelectedNote() tea.Cmd {
 			return errMsg{err: err}
 		}
 		return noteDeletedMsg{id: id}
+	}
+}
+
+func (m *Model) openLabelManager() tea.Cmd {
+	m.view = ViewLabelManager
+	m.labelInputActive = false
+	m.labelInput.Blur()
+	m.labelInput.SetValue("")
+	m.errMsg = ""
+	if m.labelRepo == nil {
+		seen := make(map[string]bool)
+		var list []label.Label
+		for _, n := range m.allNotes {
+			for _, name := range n.Labels {
+				norm := strings.TrimPrefix(name, "#")
+				if norm == "" || seen[strings.ToLower(norm)] {
+					continue
+				}
+				seen[strings.ToLower(norm)] = true
+				list = append(list, label.Label{ID: int64(len(list) + 1), Name: norm})
+			}
+		}
+		m.labels = list
+		if m.selectedLabel >= len(m.labels) {
+			m.selectedLabel = max(0, len(m.labels)-1)
+		}
+		return nil
+	}
+	lr := m.labelRepo
+	return func() tea.Msg {
+		labels, err := lr.List(context.Background())
+		if err != nil {
+			return errMsg{err: err}
+		}
+		return labelsLoadedMsg{labels: labels}
+	}
+}
+
+func (m *Model) updateLabelManager(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+	if m.labelInputActive {
+		switch msg.String() {
+		case "esc":
+			m.labelInputActive = false
+			m.labelInput.Blur()
+			m.labelInput.SetValue("")
+			return *m, nil
+		case "enter":
+			name := strings.TrimSpace(strings.TrimPrefix(m.labelInput.Value(), "#"))
+			m.labelInputActive = false
+			m.labelInput.Blur()
+			m.labelInput.SetValue("")
+			if name == "" {
+				return *m, nil
+			}
+			if m.labelRepo == nil {
+				m.labels = append(m.labels, label.Label{ID: int64(len(m.labels) + 1), Name: name})
+				m.selectedLabel = len(m.labels) - 1
+				m.statusMsg = "Label created: #" + name
+				return *m, nil
+			}
+			lr := m.labelRepo
+			return *m, func() tea.Msg {
+				if _, err := lr.Create(context.Background(), name, "default"); err != nil {
+					return errMsg{err: err}
+				}
+				labels, err := lr.List(context.Background())
+				if err != nil {
+					return errMsg{err: err}
+				}
+				return labelsLoadedMsg{labels: labels}
+			}
+		default:
+			var cmd tea.Cmd
+			m.labelInput, cmd = m.labelInput.Update(msg)
+			return *m, cmd
+		}
+	}
+
+	switch msg.String() {
+	case "ctrl+c":
+		return *m, tea.Quit
+	case "esc", "l":
+		m.view = ViewDashboard
+		m.errMsg = ""
+		return *m, nil
+	case "up":
+		if m.selectedLabel > 0 {
+			m.selectedLabel--
+		}
+		return *m, nil
+	case "down":
+		if m.selectedLabel < len(m.labels)-1 {
+			m.selectedLabel++
+		}
+		return *m, nil
+	case "n":
+		m.labelInputActive = true
+		m.labelInput.SetValue("")
+		m.labelInput.Focus()
+		return *m, nil
+	case "d":
+		if m.selectedLabel < 0 || m.selectedLabel >= len(m.labels) {
+			return *m, nil
+		}
+		lbl := m.labels[m.selectedLabel]
+		m.labels = append(m.labels[:m.selectedLabel], m.labels[m.selectedLabel+1:]...)
+		if m.selectedLabel >= len(m.labels) && m.selectedLabel > 0 {
+			m.selectedLabel--
+		}
+		m.removeLabelFromNotes(lbl.Name)
+		m.statusMsg = "Deleted label #" + strings.TrimPrefix(lbl.Name, "#")
+		if m.labelRepo == nil {
+			return *m, nil
+		}
+		lr := m.labelRepo
+		return *m, func() tea.Msg {
+			if err := lr.Delete(context.Background(), lbl.ID); err != nil {
+				return errMsg{err: err}
+			}
+			return nil
+		}
+	case "enter", " ":
+		if m.selectedLabel < 0 || m.selectedLabel >= len(m.labels) || m.selectedNote < 0 || m.selectedNote >= len(m.notes) {
+			return *m, nil
+		}
+		lbl := m.labels[m.selectedLabel]
+		n := &m.notes[m.selectedNote]
+		assigned := m.toggleNoteLabel(n, lbl.Name)
+		if assigned {
+			m.statusMsg = "Assigned #" + strings.TrimPrefix(lbl.Name, "#")
+		} else {
+			m.statusMsg = "Removed #" + strings.TrimPrefix(lbl.Name, "#")
+		}
+		if m.labelRepo == nil || n.ID == 0 {
+			return *m, nil
+		}
+		lr := m.labelRepo
+		noteID := n.ID
+		labelID := lbl.ID
+		return *m, func() tea.Msg {
+			if assigned {
+				if err := lr.Assign(context.Background(), noteID, labelID); err != nil {
+					return errMsg{err: err}
+				}
+			} else {
+				if err := lr.Unassign(context.Background(), noteID, labelID); err != nil {
+					return errMsg{err: err}
+				}
+			}
+			return nil
+		}
+	}
+	return *m, nil
+}
+
+func (m *Model) toggleNoteLabel(n *Note, labelName string) bool {
+	norm := strings.ToLower(strings.TrimPrefix(labelName, "#"))
+	idx := -1
+	for i, existing := range n.Labels {
+		if strings.ToLower(strings.TrimPrefix(existing, "#")) == norm {
+			idx = i
+			break
+		}
+	}
+	assigned := false
+	if idx >= 0 {
+		n.Labels = append(n.Labels[:idx], n.Labels[idx+1:]...)
+	} else {
+		n.Labels = append(n.Labels, strings.TrimPrefix(labelName, "#"))
+		assigned = true
+	}
+	for i := range m.allNotes {
+		if (n.ID != 0 && m.allNotes[i].ID == n.ID) || (n.ID == 0 && m.allNotes[i].Title == n.Title && m.allNotes[i].Content == n.Content) {
+			m.allNotes[i].Labels = append([]string(nil), n.Labels...)
+			break
+		}
+	}
+	return assigned
+}
+
+func (m *Model) removeLabelFromNotes(labelName string) {
+	norm := strings.ToLower(strings.TrimPrefix(labelName, "#"))
+	filter := func(labels []string) []string {
+		out := labels[:0]
+		for _, l := range labels {
+			if strings.ToLower(strings.TrimPrefix(l, "#")) != norm {
+				out = append(out, l)
+			}
+		}
+		return out
+	}
+	for i := range m.notes {
+		m.notes[i].Labels = filter(m.notes[i].Labels)
+	}
+	for i := range m.allNotes {
+		m.allNotes[i].Labels = filter(m.allNotes[i].Labels)
 	}
 }
 

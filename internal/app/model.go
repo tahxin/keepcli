@@ -10,6 +10,8 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/tahxin/keepcli/internal/checklist"
+	"github.com/tahxin/keepcli/internal/config"
+	"github.com/tahxin/keepcli/internal/label"
 	"github.com/tahxin/keepcli/internal/note"
 	"github.com/tahxin/keepcli/internal/ui"
 )
@@ -21,6 +23,7 @@ const (
 	ViewDetail
 	ViewHelp
 	ViewEditor
+	ViewLabelManager
 )
 
 type FocusArea int
@@ -90,6 +93,16 @@ type Model struct {
 	editorConfirmDiscard bool
 
 	repo               note.Repository
+	labelRepo          label.Repository
+	labels             []label.Label
+	selectedLabel      int
+	labelInputActive   bool
+	labelInput         textinput.Model
+	confirmPermDelete  bool
+	theme              string
+	defaultColor       string
+	autosave           bool
+	configFilePath     string
 	statusMsg          string
 	errMsg             string
 	savePending        bool
@@ -103,6 +116,7 @@ type noteSavedMsg struct {
 	created bool
 }
 type noteDeletedMsg struct{ id int64 }
+type labelsLoadedMsg struct{ labels []label.Label }
 type errMsg struct{ err error }
 
 func newBaseModel() Model {
@@ -122,6 +136,11 @@ func newBaseModel() Model {
 	si.CharLimit = 100
 	si.Width = 40
 
+	li := textinput.New()
+	li.Placeholder = "Label name..."
+	li.CharLimit = 50
+	li.Width = 30
+
 	return Model{
 		view:  ViewDashboard,
 		focus: FocusNotes,
@@ -136,12 +155,25 @@ func newBaseModel() Model {
 		selectedSidebar:    0,
 		selectedNote:       0,
 		searchInput:        si,
+		labelInput:         li,
 		editorTitle:        ti,
 		editorBody:         ta,
 		editorColor:        "default",
 		editorField:        EditorFieldTitle,
 		editorEditingIndex: -1,
+		theme:              "auto",
+		defaultColor:       "default",
+		autosave:           false,
 	}
+}
+
+func (m *Model) ApplyConfig(cfg config.Config, cfgPath string) {
+	m.theme = ui.ApplyTheme(cfg.Theme)
+	if cfg.DefaultColor != "" {
+		m.defaultColor = cfg.DefaultColor
+	}
+	m.autosave = cfg.Autosave
+	m.configFilePath = cfgPath
 }
 
 func New() Model {
@@ -187,6 +219,12 @@ func NewWithRepo(repo note.Repository) Model {
 	return m
 }
 
+func NewWithRepos(repo note.Repository, labelRepo label.Repository) Model {
+	m := NewWithRepo(repo)
+	m.labelRepo = labelRepo
+	return m
+}
+
 func NewWithStartupError(err error) Model {
 	m := newBaseModel()
 	m.notes = nil
@@ -204,7 +242,7 @@ func (m Model) Init() tea.Cmd {
 func (m Model) loadNotesCmd() tea.Cmd {
 	repo := m.repo
 	return func() tea.Msg {
-		notes, err := repo.List(context.Background())
+		notes, err := repo.ListAll(context.Background())
 		if err != nil {
 			return errMsg{err: err}
 		}

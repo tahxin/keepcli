@@ -11,6 +11,7 @@ import (
 
 	"github.com/tahxin/keepcli/internal/app"
 	"github.com/tahxin/keepcli/internal/backup"
+	"github.com/tahxin/keepcli/internal/config"
 	"github.com/tahxin/keepcli/internal/export"
 	importjson "github.com/tahxin/keepcli/internal/import"
 	"github.com/tahxin/keepcli/internal/search"
@@ -22,6 +23,7 @@ func main() {
 	// ----- flag definitions -------------------------------------------------
 	configPath := flag.String("config", "", "custom path to keepcli.db (overrides default config directory)")
 	showVersion := flag.Bool("version", false, "print version")
+	showDataDir := flag.Bool("data-dir", false, "print data directory path")
 	backupPath := flag.String("backup", "", "create backup of DB at given path")
 	demo := flag.Bool("demo", false, "run KeepCLI with temporary fake data for a quick demo")
 	flag.Parse()
@@ -29,6 +31,12 @@ func main() {
 	// ----- version ---------------------------------------------------------
 	if *showVersion {
 		fmt.Println(version.Value)
+		return
+	}
+
+	// ----- data-dir --------------------------------------------------------
+	if *showDataDir {
+		fmt.Println(filepath.Dir(resolveDBPath(*configPath)))
 		return
 	}
 
@@ -84,6 +92,11 @@ func main() {
 					fmt.Fprintf(os.Stderr, "export error: %v\n", err)
 					os.Exit(1)
 				}
+			case "markdown", "md":
+				if err := export.ExportAllMarkdown(repo, dest); err != nil {
+					fmt.Fprintf(os.Stderr, "export error: %v\n", err)
+					os.Exit(1)
+				}
 			default:
 				fmt.Fprintln(os.Stderr, "unknown export format:", format)
 				os.Exit(1)
@@ -118,6 +131,11 @@ func main() {
 				}
 			case "csv":
 				if err := importjson.ImportAllCSV(repo, src, replace); err != nil {
+					fmt.Fprintf(os.Stderr, "import error: %v\n", err)
+					os.Exit(1)
+				}
+			case "markdown", "md":
+				if err := importjson.ImportAllMarkdown(repo, src, replace); err != nil {
 					fmt.Fprintf(os.Stderr, "import error: %v\n", err)
 					os.Exit(1)
 				}
@@ -170,7 +188,14 @@ func main() {
 	defer db.Close()
 
 	repo := storage.NewNoteRepository(db)
-	p := tea.NewProgram(app.NewWithRepo(repo), tea.WithMouseCellMotion())
+	labelRepo := storage.NewLabelRepository(db)
+	m := app.NewWithRepos(repo, labelRepo)
+	if cfgPath, err := config.DefaultPath(); err == nil {
+		if cfg, err := config.Load(cfgPath); err == nil {
+			m.ApplyConfig(cfg, cfgPath)
+		}
+	}
+	p := tea.NewProgram(m, tea.WithMouseCellMotion())
 	if _, err := p.Run(); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)

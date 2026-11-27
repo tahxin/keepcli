@@ -52,6 +52,17 @@ func (m Model) View() string {
 		return ui.RenderDetail(m.width, m.height, note, checklistPreviews, m.detailChecklistIndex)
 	case ViewEditor:
 		return ui.RenderEditor(m.width, m.height, m.editorTitle.View(), m.editorBody.View(), m.editorColor, m.editorField == EditorFieldTitle, m.editorField == EditorFieldColor, m.editorEditingIndex >= 0, m.editorConfirmDiscard)
+	case ViewLabelManager:
+		var noteLabels []string
+		var noteTitle string
+		if m.selectedNote >= 0 && m.selectedNote < len(m.notes) {
+			noteLabels = m.notes[m.selectedNote].Labels
+			noteTitle = m.notes[m.selectedNote].Title
+			if noteTitle == "" {
+				noteTitle = "Untitled"
+			}
+		}
+		return ui.RenderLabelManager(m.width, m.height, m.labels, m.selectedLabel, noteLabels, noteTitle, m.labelInputActive, m.labelInput.View(), m.statusMsg, m.errMsg)
 	default:
 		notes := make([]ui.Note, 0, len(m.notes))
 		for _, n := range m.notes {

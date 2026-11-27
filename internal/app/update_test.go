@@ -368,6 +368,12 @@ func (f *fakeRepo) List(ctx context.Context) ([]note.Note, error) {
 	}
 	return append([]note.Note(nil), f.notes...), nil
 }
+func (f *fakeRepo) ListAll(ctx context.Context) ([]note.Note, error) {
+	if f.listErr != nil {
+		return nil, f.listErr
+	}
+	return append([]note.Note(nil), f.notes...), nil
+}
 func (f *fakeRepo) Create(ctx context.Context, n note.Note) (note.Note, error) {
 	if f.createErr != nil {
 		return note.Note{}, f.createErr
@@ -383,6 +389,13 @@ func (f *fakeRepo) Update(ctx context.Context, n note.Note) (note.Note, error) {
 	}
 	f.updated = append(f.updated, n)
 	return n, nil
+}
+func (f *fakeRepo) SoftDelete(ctx context.Context, id int64) error {
+	if f.deleteErr != nil {
+		return f.deleteErr
+	}
+	f.deleted = append(f.deleted, id)
+	return nil
 }
 func (f *fakeRepo) Delete(ctx context.Context, id int64) error {
 	if f.deleteErr != nil {
@@ -753,5 +766,102 @@ func TestChecklistBadgeOnDashboardCard(t *testing.T) {
 	// Note "To Do" has 2 completed out of 3 items
 	if !strings.Contains(out, "2/3") {
 		t.Fatalf("expected checklist progress 2/3 in view, got: %q", out)
+	}
+}
+
+func TestSoftDeleteMovesToTrashAndRestoreRestores(t *testing.T) {
+	m := New()
+	initialCount := len(m.notes)
+	if initialCount == 0 {
+		t.Fatal("expected initial notes")
+	}
+
+	// Soft delete first note
+	next, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'d'}})
+	m2 := next.(Model)
+	if len(m2.notes) != initialCount-1 {
+		t.Fatalf("expected %d notes after soft delete, got %d", initialCount-1, len(m2.notes))
+	}
+
+	// Switch to Trash sidebar (index 5)
+	m2.selectedSidebar = 5
+	m2.applySidebarFilter()
+	if len(m2.notes) != 1 || !m2.notes[0].Deleted {
+		t.Fatalf("expected 1 deleted note in Trash, got %+v", m2.notes)
+	}
+
+	// Restore with r
+	next2, _ := m2.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'r'}})
+	m3 := next2.(Model)
+	if len(m3.notes) != 0 {
+		t.Fatalf("expected 0 notes in Trash after restore, got %d", len(m3.notes))
+	}
+
+	// Switch back to Notes (index 0)
+	m3.selectedSidebar = 0
+	m3.applySidebarFilter()
+	if len(m3.notes) != initialCount {
+		t.Fatalf("expected %d notes after restore, got %d", initialCount, len(m3.notes))
+	}
+}
+
+func TestLabelManagerOpenCreateAndToggle(t *testing.T) {
+	m := New()
+	next, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'l'}})
+	m2 := next.(Model)
+	if m2.view != ViewLabelManager {
+		t.Fatalf("expected ViewLabelManager, got %v", m2.view)
+	}
+
+	// Press n to create a new label
+	next2, _ := m2.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'n'}})
+	m3 := next2.(Model)
+	if !m3.labelInputActive {
+		t.Fatal("expected labelInputActive to be true")
+	}
+	for _, r := range "urgent" {
+		next3, _ := m3.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
+		m3 = next3.(Model)
+	}
+	next4, _ := m3.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	m4 := next4.(Model)
+	if m4.labelInputActive {
+		t.Fatal("expected labelInputActive to be false after Enter")
+	}
+	if len(m4.labels) == 0 || m4.labels[len(m4.labels)-1].Name != "urgent" {
+		t.Fatalf("expected label 'urgent' to be created, got %+v", m4.labels)
+	}
+
+	// Toggle new label onto selected note
+	next5, _ := m4.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	m5 := next5.(Model)
+	if len(m5.notes[m5.selectedNote].Labels) == 0 {
+		t.Fatal("expected label to be assigned to selected note")
+	}
+}
+
+func TestThemeCycleAndTabFocus(t *testing.T) {
+	m := New()
+	if m.theme != "auto" {
+		t.Fatalf("expected initial theme 'auto', got %q", m.theme)
+	}
+	next, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'t'}})
+	m2 := next.(Model)
+	if m2.theme != "dark" {
+		t.Fatalf("expected theme 'dark' after cycling, got %q", m2.theme)
+	}
+
+	if m2.focus != FocusNotes {
+		t.Fatalf("expected initial FocusNotes, got %v", m2.focus)
+	}
+	next2, _ := m2.Update(tea.KeyMsg{Type: tea.KeyTab})
+	m3 := next2.(Model)
+	if m3.focus != FocusSidebar {
+		t.Fatalf("expected FocusSidebar after Tab, got %v", m3.focus)
+	}
+	next3, _ := m3.Update(tea.KeyMsg{Type: tea.KeyShiftTab})
+	m4 := next3.(Model)
+	if m4.focus != FocusNotes {
+		t.Fatalf("expected FocusNotes after Shift+Tab, got %v", m4.focus)
 	}
 }
