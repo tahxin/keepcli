@@ -3,10 +3,10 @@ package backup
 import "time"
 
 type ExportPayload struct {
-	Version    string       `json:"version"`
-	ExportedAt time.Time    `json:"exported_at"`
-	Labels     []LabelData  `json:"labels,omitempty"`
-	Notes      []NoteData   `json:"notes"`
+	Version    string      `json:"version"`
+	ExportedAt time.Time   `json:"exported_at"`
+	Labels     []LabelData `json:"labels,omitempty"`
+	Notes      []NoteData  `json:"notes"`
 }
 
 type LabelData struct {
