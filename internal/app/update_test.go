@@ -112,3 +112,150 @@ func TestSmallWindowDoesNotPanic(t *testing.T) {
 	m.view = ViewDetail
 	_ = m.View()
 }
+
+func TestDetailViewFooterShowsCtrlCQuit(t *testing.T) {
+	m := New()
+	m.view = ViewDetail
+	m.width = 80
+	m.height = 24
+	out := m.View()
+	if !strings.Contains(out, "Ctrl+C") {
+		t.Fatalf("detail view should show Ctrl+C quit, got: %q", out)
+	}
+	if strings.Contains(out, "q Quit") {
+		t.Fatalf("detail view should not advertise q Quit, got: %q", out)
+	}
+}
+
+func TestFocusedSidebarUsesDistinctMarker(t *testing.T) {
+	m := New()
+	m.width = 100
+	m.height = 30
+	m.focus = FocusSidebar
+	outFocused := m.View()
+	m.focus = FocusNotes
+	outUnfocused := m.View()
+	if !strings.Contains(outFocused, "▶ Notes") {
+		t.Fatalf("expected focused sidebar marker, got: %q", outFocused)
+	}
+	if !strings.Contains(outUnfocused, "> Notes") {
+		t.Fatalf("expected unfocused selected sidebar marker, got: %q", outUnfocused)
+	}
+}
+
+func TestFocusedNotesPaneUsesDistinctMarker(t *testing.T) {
+	m := New()
+	m.width = 100
+	m.height = 30
+	m.focus = FocusNotes
+	outFocused := m.View()
+	m.focus = FocusSidebar
+	outUnfocused := m.View()
+	if !strings.Contains(outFocused, "▸ MY NOTES") {
+		t.Fatalf("expected focused notes marker, got: %q", outFocused)
+	}
+	if strings.Contains(outUnfocused, "▸ MY NOTES") {
+		t.Fatalf("did not expect focused notes marker when sidebar focused, got: %q", outUnfocused)
+	}
+}
+
+func TestHelpToggleAndEscCloseHelp(t *testing.T) {
+	m := New()
+	m2, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'?'}})
+	got := m2.(Model)
+	if got.view != ViewHelp {
+		t.Fatalf("expected help view, got %v", got.view)
+	}
+	m3, _ := got.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'?'}})
+	back := m3.(Model)
+	if back.view != ViewDashboard {
+		t.Fatalf("expected dashboard after help toggle, got %v", back.view)
+	}
+	m4, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'?'}})
+	m5, _ := m4.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	if m5.(Model).view != ViewDashboard {
+		t.Fatalf("expected dashboard after esc from help")
+	}
+}
+
+func TestLeftRightSwitchFocus(t *testing.T) {
+	m := New()
+	m.focus = FocusNotes
+	m2, _ := m.Update(tea.KeyMsg{Type: tea.KeyLeft})
+	if m2.(Model).focus != FocusSidebar {
+		t.Fatalf("expected sidebar focus")
+	}
+	m3, _ := m2.Update(tea.KeyMsg{Type: tea.KeyRight})
+	if m3.(Model).focus != FocusNotes {
+		t.Fatalf("expected notes focus")
+	}
+}
+
+func TestSidebarSelectionClamps(t *testing.T) {
+	m := New()
+	m.focus = FocusSidebar
+	m.selectedSidebar = 0
+	m2, _ := m.Update(tea.KeyMsg{Type: tea.KeyUp})
+	if m2.(Model).selectedSidebar != 0 {
+		t.Fatalf("expected clamp at top")
+	}
+	m.selectedSidebar = len(m.sidebarItems) - 1
+	m3, _ := m.Update(tea.KeyMsg{Type: tea.KeyDown})
+	if m3.(Model).selectedSidebar != len(m.sidebarItems)-1 {
+		t.Fatalf("expected clamp at bottom")
+	}
+}
+
+func TestEnterWithNoNotesDoesNotOpenDetail(t *testing.T) {
+	m := New()
+	m.notes = nil
+	m.focus = FocusNotes
+	m2, _ := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	if m2.(Model).view != ViewDashboard {
+		t.Fatalf("expected dashboard when no notes")
+	}
+}
+
+func TestWindowSizeMsgStoresDimensions(t *testing.T) {
+	m := New()
+	m2, _ := m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
+	got := m2.(Model)
+	if got.width != 120 || got.height != 40 {
+		t.Fatalf("expected 120x40, got %dx%d", got.width, got.height)
+	}
+}
+
+func TestCtrlCQuitsFromNonDashboardViews(t *testing.T) {
+	for _, view := range []ViewState{ViewDetail, ViewHelp} {
+		m := New()
+		m.view = view
+		_, cmd := m.Update(tea.KeyMsg{Type: tea.KeyCtrlC})
+		if cmd == nil {
+			t.Fatalf("expected quit cmd for view %v", view)
+		}
+		if _, ok := cmd().(tea.QuitMsg); !ok {
+			t.Fatalf("expected QuitMsg for view %v", view)
+		}
+	}
+}
+
+func TestSelectionPreservedAcrossDetailAndHelp(t *testing.T) {
+	m := New()
+	m.focus = FocusNotes
+	m.selectedNote = 2
+	m.selectedSidebar = 1
+
+	m2, _ := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	m3, _ := m2.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	back := m3.(Model)
+	if back.selectedNote != 2 || back.selectedSidebar != 1 || back.focus != FocusNotes {
+		t.Fatalf("state not preserved after detail: %+v", back)
+	}
+
+	m4, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'?'}})
+	m5, _ := m4.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	back2 := m5.(Model)
+	if back2.selectedNote != 2 || back2.selectedSidebar != 1 || back2.focus != FocusNotes {
+		t.Fatalf("state not preserved after help: %+v", back2)
+	}
+}

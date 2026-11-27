@@ -52,14 +52,16 @@ func CardStyle(selected, focused bool, width int) lipgloss.Style {
 	if width < 18 {
 		width = 18
 	}
+	borderStyle := lipgloss.RoundedBorder()
 	border := ColorCardBorder
 	if selected && focused {
+		borderStyle = lipgloss.ThickBorder()
 		border = ColorFocusBorder
 	} else if selected {
 		border = ColorAccent
 	}
 	s := lipgloss.NewStyle().
-		Border(lipgloss.RoundedBorder()).
+		Border(borderStyle).
 		BorderForeground(border).
 		Padding(0, 1).
 		Width(width)

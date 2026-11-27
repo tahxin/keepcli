@@ -42,7 +42,7 @@ func RenderDetail(width, height int, n Note) string {
 	if labels != "" {
 		parts = append(parts, "", MutedStyle().Render(labels))
 	}
-	parts = append(parts, "", MutedStyle().Render("Esc Back  q Quit"))
+	parts = append(parts, "", MutedStyle().Render("Esc Back  Ctrl+C Quit"))
 
 	return lipgloss.Place(width, height, lipgloss.Center, lipgloss.Center, HelpStyle(boxWidth).Render(strings.Join(parts, "\n")))
 }

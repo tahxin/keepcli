@@ -57,7 +57,11 @@ func renderSidebar(items []string, selected int, focused bool, width int) string
 	for i, item := range items {
 		prefix := "  "
 		if i == selected {
-			prefix = "> "
+			if focused {
+				prefix = "▶ "
+			} else {
+				prefix = "> "
+			}
 		}
 		label := prefix + item
 		lines = append(lines, SidebarItemStyle(i == selected, focused).Width(width-4).Render(label))
@@ -67,7 +71,11 @@ func renderSidebar(items []string, selected int, focused bool, width int) string
 }
 
 func renderMain(notes []Note, selectedNote int, notesFocused bool, width int) string {
-	title := lipgloss.NewStyle().Bold(true).Padding(0, 1).Render("MY NOTES")
+	titleText := "MY NOTES"
+	if notesFocused {
+		titleText = "▸ MY NOTES"
+	}
+	title := lipgloss.NewStyle().Bold(true).Padding(0, 1).Render(titleText)
 	if len(notes) == 0 {
 		empty := MutedStyle().Padding(1, 2).Render("No notes yet. Press n to create one (coming in v0.2.0).")
 		return lipgloss.JoinVertical(lipgloss.Left, title, empty)
