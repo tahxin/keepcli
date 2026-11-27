@@ -21,7 +21,7 @@ func RenderDashboard(width, height int, sidebarItems []string, selectedSidebar i
 		height = 24
 	}
 
-	header := HeaderStyle(width).Render("◈ KEEPCLI") + "\n" + MutedStyle().Render("  Your thoughts, organized in the terminal.")
+	header := HeaderStyle(width).Render("◈ keepcli") + "\n" + MutedStyle().Render("  Your thoughts, organized in the terminal.")
 
 	sidebarWidth := 20
 	if width < 60 {
@@ -71,9 +71,9 @@ func renderSidebar(items []string, selected int, focused bool, width int) string
 }
 
 func renderMain(notes []Note, selectedNote int, notesFocused bool, width, height, scrollOffset int) string {
-	titleText := "MY NOTES"
+	titleText := "keepcli"
 	if notesFocused {
-		titleText = "▸ MY NOTES"
+		titleText = "▸ keepcli"
 	}
 	title := lipgloss.NewStyle().Bold(true).Padding(0, 1).Render(titleText)
 	if len(notes) == 0 {

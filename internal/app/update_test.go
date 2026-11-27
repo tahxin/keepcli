@@ -54,7 +54,7 @@ func TestDashboardViewContainsCoreSections(t *testing.T) {
 	m.width = 100
 	m.height = 30
 	out := m.View()
-	for _, want := range []string{"KEEPCLI", "Notes", "Pinned", "Reminders", "Labels", "Archive", "Trash"} {
+	for _, want := range []string{"keepcli", "Notes", "Pinned", "Reminders", "Labels", "Archive", "Trash"} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("view missing %q", want)
 		}
@@ -155,10 +155,10 @@ func TestFocusedNotesPaneUsesDistinctMarker(t *testing.T) {
 	outFocused := m.View()
 	m.focus = FocusSidebar
 	outUnfocused := m.View()
-	if !strings.Contains(outFocused, "▸ MY NOTES") {
+	if !strings.Contains(outFocused, "▸ keepcli") {
 		t.Fatalf("expected focused notes marker, got: %q", outFocused)
 	}
-	if strings.Contains(outUnfocused, "▸ MY NOTES") {
+	if strings.Contains(outUnfocused, "▸ keepcli") {
 		t.Fatalf("did not expect focused notes marker when sidebar focused, got: %q", outUnfocused)
 	}
 }
