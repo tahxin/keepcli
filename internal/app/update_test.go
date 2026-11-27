@@ -67,3 +67,48 @@ func TestHelpViewContainsShortcuts(t *testing.T) {
 		}
 	}
 }
+
+func TestQDoesNotQuitInHelpView(t *testing.T) {
+	m := New()
+	m.view = ViewHelp
+	_, cmd := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'q'}})
+	if cmd != nil {
+		msg := cmd()
+		if _, ok := msg.(tea.QuitMsg); ok {
+			t.Fatal("did not expect quit in help view")
+		}
+	}
+}
+
+func TestSelectionStaysInBounds(t *testing.T) {
+	m := New()
+	m.focus = FocusNotes
+	m.selectedNote = len(m.notes) - 1
+	m2, _ := m.Update(tea.KeyMsg{Type: tea.KeyDown})
+	got := m2.(Model)
+	if got.selectedNote != len(got.notes)-1 {
+		t.Fatalf("expected selection to clamp, got %d", got.selectedNote)
+	}
+}
+
+func TestDetailViewUntitledFallback(t *testing.T) {
+	m := New()
+	m.view = ViewDetail
+	m.notes = []Note{{Title: "", Content: "body"}}
+	m.selectedNote = 0
+	out := m.View()
+	if !strings.Contains(out, "Untitled note") {
+		t.Fatalf("expected untitled fallback, got: %q", out)
+	}
+}
+
+func TestSmallWindowDoesNotPanic(t *testing.T) {
+	m := New()
+	m.width = 10
+	m.height = 5
+	_ = m.View()
+	m.view = ViewHelp
+	_ = m.View()
+	m.view = ViewDetail
+	_ = m.View()
+}
