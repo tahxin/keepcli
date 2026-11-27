@@ -5,9 +5,11 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 
+	"github.com/tahxin/keepcli/internal/checklist"
 	"github.com/tahxin/keepcli/internal/label"
 	"github.com/tahxin/keepcli/internal/note"
 )
@@ -398,6 +400,17 @@ func (f *fakeRepo) RemoveLabel(ctx context.Context, noteID, labelID int64) error
 func (f *fakeRepo) GetNoteLabels(ctx context.Context, noteID int64) ([]label.Label, error) {
 	return nil, nil
 }
+func (f *fakeRepo) GetChecklist(ctx context.Context, noteID int64) ([]checklist.ChecklistItem, error) {
+	return nil, nil
+}
+func (f *fakeRepo) AddChecklistItem(ctx context.Context, noteID int64, content string) (checklist.ChecklistItem, error) {
+	return checklist.ChecklistItem{}, nil
+}
+func (f *fakeRepo) ToggleChecklistItem(ctx context.Context, itemID int64) error { return nil }
+func (f *fakeRepo) DeleteChecklistItem(ctx context.Context, itemID int64) error { return nil }
+func (f *fakeRepo) SetReminder(ctx context.Context, noteID int64, reminderAt *time.Time) error {
+	return nil
+}
 
 func TestSaveEditorCreatesNoteThroughRepo(t *testing.T) {
 	repo := &fakeRepo{}
@@ -663,5 +676,82 @@ func TestEditorColorFieldAndSave(t *testing.T) {
 	}
 	if len(saved.notes) == 0 || saved.notes[0].Color != chosenColor {
 		t.Fatalf("expected saved note with color %q, got %+v", chosenColor, saved.notes[0])
+	}
+}
+
+func TestToggleReminderSelectedNote(t *testing.T) {
+	m := New()
+	m.focus = FocusNotes
+	m.selectedNote = 0
+	if m.notes[0].ReminderAt != nil {
+		t.Fatal("expected note 0 to start without reminder")
+	}
+
+	// Press r to set reminder
+	m2, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'r'}})
+	got := m2.(Model)
+	if got.notes[0].ReminderAt == nil {
+		t.Fatal("expected note 0 to have reminder set")
+	}
+	if !strings.Contains(got.statusMsg, "Reminder set") {
+		t.Fatalf("expected status 'Reminder set', got %q", got.statusMsg)
+	}
+
+	// Press r again to clear reminder
+	m3, _ := got.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'r'}})
+	got2 := m3.(Model)
+	if got2.notes[0].ReminderAt != nil {
+		t.Fatal("expected note 0 reminder to be cleared")
+	}
+	if got2.statusMsg != "Reminder cleared" {
+		t.Fatalf("expected status 'Reminder cleared', got %q", got2.statusMsg)
+	}
+}
+
+func TestToggleChecklistItemInDetailView(t *testing.T) {
+	m := New()
+	m.focus = FocusNotes
+	m.selectedNote = 2 // "To Do" note has 3 checklist items: [1: done, 2: done, 3: not done]
+	m.view = ViewDetail
+	m.detailChecklistIndex = 2 // Item 3: "Build KeepCLI" (IsCompleted: false)
+
+	// Space toggles item 3 to completed
+	m2, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{' '}})
+	got := m2.(Model)
+	if !got.notes[2].Checklist[2].IsCompleted {
+		t.Fatal("expected item 3 to be toggled to completed")
+	}
+
+	// Space toggles back
+	m3, _ := got.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{' '}})
+	got2 := m3.(Model)
+	if got2.notes[2].Checklist[2].IsCompleted {
+		t.Fatal("expected item 3 to be toggled to incomplete")
+	}
+}
+
+func TestRemindersSidebarFilter(t *testing.T) {
+	m := New()
+	now := time.Now().UTC()
+	m.notes[1].ReminderAt = &now // set reminder on note 1
+	m.allNotes = append([]Note(nil), m.notes...)
+
+	m.focus = FocusSidebar
+	m.selectedSidebar = 2 // "Reminders" item
+	m.applySidebarFilter()
+
+	if len(m.notes) != 1 || m.notes[0].Title != "Research" {
+		t.Fatalf("expected 1 note in Reminders filter, got %+v", m.notes)
+	}
+}
+
+func TestChecklistBadgeOnDashboardCard(t *testing.T) {
+	m := New()
+	m.width = 100
+	m.height = 30
+	out := m.View()
+	// Note "To Do" has 2 completed out of 3 items
+	if !strings.Contains(out, "2/3") {
+		t.Fatalf("expected checklist progress 2/3 in view, got: %q", out)
 	}
 }

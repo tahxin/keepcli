@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/tahxin/keepcli/internal/checklist"
 	"github.com/tahxin/keepcli/internal/label"
 	"github.com/tahxin/keepcli/internal/note"
 )
@@ -43,6 +44,10 @@ func (r *NoteRepository) List(ctx context.Context) ([]note.Note, error) {
 			for _, l := range lbls {
 				notes[i].Labels = append(notes[i].Labels, l.Name)
 			}
+		}
+		items, err := r.GetChecklist(ctx, notes[i].ID)
+		if err == nil && len(items) > 0 {
+			notes[i].Checklist = items
 		}
 	}
 	return notes, nil
@@ -168,6 +173,103 @@ func (r *NoteRepository) GetNoteLabels(ctx context.Context, noteID int64) ([]lab
 		return nil, fmt.Errorf("get note labels rows: %w", err)
 	}
 	return labels, nil
+}
+
+func (r *NoteRepository) GetChecklist(ctx context.Context, noteID int64) ([]checklist.ChecklistItem, error) {
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT id, note_id, content, is_completed, position, created_at, updated_at
+		FROM checklist_items
+		WHERE note_id = ?
+		ORDER BY position ASC, id ASC
+	`, noteID)
+	if err != nil {
+		return nil, fmt.Errorf("get checklist items: %w", err)
+	}
+	defer rows.Close()
+
+	var items []checklist.ChecklistItem
+	for rows.Next() {
+		var it checklist.ChecklistItem
+		var isComp int
+		var createdAt, updatedAt string
+		if err := rows.Scan(&it.ID, &it.NoteID, &it.Content, &isComp, &it.Position, &createdAt, &updatedAt); err != nil {
+			return nil, fmt.Errorf("scan checklist item: %w", err)
+		}
+		it.IsCompleted = isComp == 1
+		var err error
+		it.CreatedAt, err = time.Parse(time.RFC3339Nano, createdAt)
+		if err != nil {
+			return nil, fmt.Errorf("parse created_at: %w", err)
+		}
+		it.UpdatedAt, err = time.Parse(time.RFC3339Nano, updatedAt)
+		if err != nil {
+			return nil, fmt.Errorf("parse updated_at: %w", err)
+		}
+		items = append(items, it)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("get checklist items rows: %w", err)
+	}
+	return items, nil
+}
+
+func (r *NoteRepository) AddChecklistItem(ctx context.Context, noteID int64, content string) (checklist.ChecklistItem, error) {
+	now := time.Now().UTC()
+	nowStr := now.Format(time.RFC3339Nano)
+	res, err := r.db.ExecContext(ctx, `
+		INSERT INTO checklist_items(note_id, content, is_completed, position, created_at, updated_at)
+		VALUES(?, ?, 0, (SELECT COALESCE(MAX(position), 0) + 1 FROM checklist_items WHERE note_id = ?), ?, ?)
+	`, noteID, content, noteID, nowStr, nowStr)
+	if err != nil {
+		return checklist.ChecklistItem{}, fmt.Errorf("add checklist item: %w", err)
+	}
+	id, err := res.LastInsertId()
+	if err != nil {
+		return checklist.ChecklistItem{}, fmt.Errorf("checklist item last id: %w", err)
+	}
+	return checklist.ChecklistItem{
+		ID:          id,
+		NoteID:      noteID,
+		Content:     content,
+		IsCompleted: false,
+		CreatedAt:   now,
+		UpdatedAt:   now,
+	}, nil
+}
+
+func (r *NoteRepository) ToggleChecklistItem(ctx context.Context, itemID int64) error {
+	nowStr := time.Now().UTC().Format(time.RFC3339Nano)
+	_, err := r.db.ExecContext(ctx, `
+		UPDATE checklist_items
+		SET is_completed = CASE WHEN is_completed = 1 THEN 0 ELSE 1 END,
+		    updated_at = ?
+		WHERE id = ?
+	`, nowStr, itemID)
+	if err != nil {
+		return fmt.Errorf("toggle checklist item: %w", err)
+	}
+	return nil
+}
+
+func (r *NoteRepository) DeleteChecklistItem(ctx context.Context, itemID int64) error {
+	_, err := r.db.ExecContext(ctx, `DELETE FROM checklist_items WHERE id = ?`, itemID)
+	if err != nil {
+		return fmt.Errorf("delete checklist item: %w", err)
+	}
+	return nil
+}
+
+func (r *NoteRepository) SetReminder(ctx context.Context, noteID int64, reminderAt *time.Time) error {
+	nowStr := time.Now().UTC().Format(time.RFC3339Nano)
+	_, err := r.db.ExecContext(ctx, `
+		UPDATE notes
+		SET reminder_at = ?, updated_at = ?
+		WHERE id = ?
+	`, timePtrToString(reminderAt), nowStr, noteID)
+	if err != nil {
+		return fmt.Errorf("set reminder: %w", err)
+	}
+	return nil
 }
 
 func scanNote(s scanner) (note.Note, error) {

@@ -3,11 +3,13 @@ package app
 import (
 	"context"
 	"strings"
+	"time"
 
 	"github.com/charmbracelet/bubbles/textarea"
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
 
+	"github.com/tahxin/keepcli/internal/checklist"
 	"github.com/tahxin/keepcli/internal/note"
 	"github.com/tahxin/keepcli/internal/ui"
 )
@@ -48,14 +50,16 @@ func NextColor(current string) string {
 }
 
 type Note struct {
-	ID       int64
-	Title    string
-	Content  string
-	Color    string
-	Pinned   bool
-	Archived bool
-	Deleted  bool
-	Labels   []string
+	ID         int64
+	Title      string
+	Content    string
+	Color      string
+	Pinned     bool
+	Archived   bool
+	Deleted    bool
+	Labels     []string
+	Checklist  []checklist.ChecklistItem
+	ReminderAt *time.Time
 }
 
 type Model struct {
@@ -69,6 +73,8 @@ type Model struct {
 	noteScrollOffset int
 	width            int
 	height           int
+
+	detailChecklistIndex int
 
 	searchActive bool
 	searchInput  textinput.Model
@@ -141,11 +147,36 @@ func newBaseModel() Model {
 func New() Model {
 	m := newBaseModel()
 	m.notes = []Note{
-		{Title: "Project Ideas", Content: "TUI project using Go Charm ecosystem...", Color: "default", Labels: []string{"#programming"}},
-		{Title: "Research", Content: "Read papers on computational linguistics...", Color: "default", Labels: []string{"#research"}},
-		{Title: "To Do", Content: "□ Finish CS50\n□ Learn Go\n□ Build KeepCLI", Color: "default"},
-		{Title: "Book Notes", Content: "Emerson - The American Scholar...", Color: "default", Labels: []string{"#reading"}},
+		{
+			Title:   "Project Ideas",
+			Content: "TUI project using Go Charm ecosystem...",
+			Color:   "default",
+			Labels:  []string{"#programming"},
+		},
+		{
+			Title:   "Research",
+			Content: "Read papers on computational linguistics...",
+			Color:   "default",
+			Labels:  []string{"#research"},
+		},
+		{
+			Title:   "To Do",
+			Content: "□ Finish CS50\n□ Learn Go\n□ Build KeepCLI",
+			Color:   "default",
+			Checklist: []checklist.ChecklistItem{
+				{ID: 1, Content: "Finish CS50", IsCompleted: true},
+				{ID: 2, Content: "Learn Go", IsCompleted: true},
+				{ID: 3, Content: "Build KeepCLI", IsCompleted: false},
+			},
+		},
+		{
+			Title:   "Book Notes",
+			Content: "Emerson - The American Scholar...",
+			Color:   "default",
+			Labels:  []string{"#reading"},
+		},
 	}
+	m.allNotes = append([]Note(nil), m.notes...)
 	return m
 }
 
@@ -191,27 +222,31 @@ func (m Model) noteCardPoint(index int) (x, y int, ok bool) {
 
 func appNoteFromNote(n note.Note) Note {
 	return Note{
-		ID:       n.ID,
-		Title:    n.Title,
-		Content:  n.Content,
-		Color:    n.Color,
-		Pinned:   n.Pinned,
-		Archived: n.Archived,
-		Deleted:  n.Deleted,
-		Labels:   n.Labels,
+		ID:         n.ID,
+		Title:      n.Title,
+		Content:    n.Content,
+		Color:      n.Color,
+		Pinned:     n.Pinned,
+		Archived:   n.Archived,
+		Deleted:    n.Deleted,
+		Labels:     n.Labels,
+		Checklist:  n.Checklist,
+		ReminderAt: n.ReminderAt,
 	}
 }
 
 func noteFromAppNote(n Note) note.Note {
 	return note.Note{
-		ID:       n.ID,
-		Title:    n.Title,
-		Content:  n.Content,
-		Color:    n.Color,
-		Pinned:   n.Pinned,
-		Archived: n.Archived,
-		Deleted:  n.Deleted,
-		Labels:   n.Labels,
+		ID:         n.ID,
+		Title:      n.Title,
+		Content:    n.Content,
+		Color:      n.Color,
+		Pinned:     n.Pinned,
+		Archived:   n.Archived,
+		Deleted:    n.Deleted,
+		Labels:     n.Labels,
+		Checklist:  n.Checklist,
+		ReminderAt: n.ReminderAt,
 	}
 }
 

@@ -1,6 +1,10 @@
 package note
 
-import "time"
+import (
+	"time"
+
+	"github.com/tahxin/keepcli/internal/checklist"
+)
 
 type Note struct {
 	ID         int64
@@ -11,6 +15,7 @@ type Note struct {
 	Archived   bool
 	Deleted    bool
 	Labels     []string
+	Checklist  []checklist.ChecklistItem
 	CreatedAt  time.Time
 	UpdatedAt  time.Time
 	ReminderAt *time.Time

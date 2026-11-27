@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"strings"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 
@@ -167,9 +168,7 @@ func (m *Model) updateGlobal(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "/":
 		if m.view == ViewDashboard {
 			m.searchActive = true
-			if m.allNotes == nil {
-				m.allNotes = append([]Note(nil), m.notes...)
-			}
+			m.allNotes = append([]Note(nil), m.notes...)
 			m.searchInput.SetValue("")
 			m.searchInput.Focus()
 			return *m, nil
@@ -178,6 +177,13 @@ func (m *Model) updateGlobal(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "enter":
 		if m.view == ViewDashboard && m.focus == FocusNotes && len(m.notes) > 0 {
 			m.view = ViewDetail
+			m.detailChecklistIndex = 0
+		}
+		return *m, nil
+	case "space", " ":
+		if m.view == ViewDetail {
+			cmd := m.toggleSelectedChecklistItem()
+			return *m, cmd
 		}
 		return *m, nil
 	case "n":
@@ -202,6 +208,12 @@ func (m *Model) updateGlobal(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			return *m, cmd
 		}
 		return *m, nil
+	case "r":
+		if m.view == ViewDashboard && m.focus == FocusNotes && len(m.notes) > 0 {
+			cmd := m.toggleReminderSelectedNote()
+			return *m, cmd
+		}
+		return *m, nil
 	case "c":
 		if m.view == ViewDashboard && m.focus == FocusNotes && len(m.notes) > 0 {
 			cmd := m.cycleColorSelectedNote()
@@ -215,9 +227,21 @@ func (m *Model) updateGlobal(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 		return *m, nil
 	case "up":
+		if m.view == ViewDetail {
+			if m.detailChecklistIndex > 0 {
+				m.detailChecklistIndex--
+			}
+			return *m, nil
+		}
 		m.moveSelection(-1)
 		return *m, nil
 	case "down":
+		if m.view == ViewDetail {
+			if m.selectedNote < len(m.notes) && m.detailChecklistIndex < len(m.notes[m.selectedNote].Checklist)-1 {
+				m.detailChecklistIndex++
+			}
+			return *m, nil
+		}
 		m.moveSelection(1)
 		return *m, nil
 	case "left":
@@ -493,6 +517,64 @@ func (m *Model) toggleArchiveSelectedNote() tea.Cmd {
 	}
 }
 
+func (m *Model) toggleReminderSelectedNote() tea.Cmd {
+	if m.selectedNote < 0 || m.selectedNote >= len(m.notes) {
+		return nil
+	}
+	var newReminder *time.Time
+	if m.notes[m.selectedNote].ReminderAt == nil {
+		tomorrow := time.Now().Add(24 * time.Hour)
+		t := time.Date(tomorrow.Year(), tomorrow.Month(), tomorrow.Day(), 9, 0, 0, 0, time.Local)
+		newReminder = &t
+		m.notes[m.selectedNote].ReminderAt = newReminder
+		m.statusMsg = "Reminder set: Tomorrow 09:00"
+	} else {
+		m.notes[m.selectedNote].ReminderAt = nil
+		m.statusMsg = "Reminder cleared"
+	}
+	id := m.notes[m.selectedNote].ID
+	if m.repo == nil || id == 0 {
+		return nil
+	}
+	repo := m.repo
+	return func() tea.Msg {
+		err := repo.SetReminder(context.Background(), id, newReminder)
+		if err != nil {
+			return errMsg{err: err}
+		}
+		return nil
+	}
+}
+
+func (m *Model) toggleSelectedChecklistItem() tea.Cmd {
+	if m.selectedNote < 0 || m.selectedNote >= len(m.notes) {
+		return nil
+	}
+	n := &m.notes[m.selectedNote]
+	if len(n.Checklist) == 0 || m.detailChecklistIndex < 0 || m.detailChecklistIndex >= len(n.Checklist) {
+		return nil
+	}
+	it := &n.Checklist[m.detailChecklistIndex]
+	it.IsCompleted = !it.IsCompleted
+	itemID := it.ID
+	if it.IsCompleted {
+		m.statusMsg = "Completed: " + it.Content
+	} else {
+		m.statusMsg = "Incomplete: " + it.Content
+	}
+	if m.repo == nil || itemID == 0 {
+		return nil
+	}
+	repo := m.repo
+	return func() tea.Msg {
+		err := repo.ToggleChecklistItem(context.Background(), itemID)
+		if err != nil {
+			return errMsg{err: err}
+		}
+		return nil
+	}
+}
+
 func (m *Model) cycleColorSelectedNote() tea.Cmd {
 	if m.selectedNote < 0 || m.selectedNote >= len(m.notes) {
 		return nil
@@ -583,12 +665,14 @@ func (m Model) updateMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 	if idx, ok := ui.SidebarHitIndex(m.width, m.height, msg.Y, len(m.sidebarItems)); ok && msg.X < 24 {
 		m.selectedSidebar = idx
 		m.focus = FocusSidebar
+		m.applySidebarFilter()
 		return m, nil
 	}
 
 	if idx, ok := ui.NoteIndexAt(m.width, m.height, msg.X, msg.Y, len(m.notes), m.noteScrollOffset); ok {
 		if m.focus == FocusNotes && m.selectedNote == idx {
 			m.view = ViewDetail
+			m.detailChecklistIndex = 0
 		} else {
 			m.selectedNote = idx
 			m.focus = FocusNotes
@@ -597,6 +681,64 @@ func (m Model) updateMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	return m, nil
+}
+
+func (m *Model) applySidebarFilter() {
+	if m.allNotes == nil {
+		m.allNotes = append([]Note(nil), m.notes...)
+	}
+	switch m.selectedSidebar {
+	case 1: // Pinned
+		var filtered []Note
+		for _, n := range m.allNotes {
+			if n.Pinned && !n.Deleted {
+				filtered = append(filtered, n)
+			}
+		}
+		m.notes = filtered
+	case 2: // Reminders
+		var filtered []Note
+		for _, n := range m.allNotes {
+			if n.ReminderAt != nil && !n.Deleted {
+				filtered = append(filtered, n)
+			}
+		}
+		m.notes = filtered
+	case 3: // Labels
+		var filtered []Note
+		for _, n := range m.allNotes {
+			if len(n.Labels) > 0 && !n.Deleted {
+				filtered = append(filtered, n)
+			}
+		}
+		m.notes = filtered
+	case 4: // Archive
+		var filtered []Note
+		for _, n := range m.allNotes {
+			if n.Archived && !n.Deleted {
+				filtered = append(filtered, n)
+			}
+		}
+		m.notes = filtered
+	case 5: // Trash
+		var filtered []Note
+		for _, n := range m.allNotes {
+			if n.Deleted {
+				filtered = append(filtered, n)
+			}
+		}
+		m.notes = filtered
+	default: // 0: Notes
+		var filtered []Note
+		for _, n := range m.allNotes {
+			if !n.Archived && !n.Deleted {
+				filtered = append(filtered, n)
+			}
+		}
+		m.notes = filtered
+	}
+	m.selectedNote = 0
+	m.ensureNoteVisible()
 }
 
 func (m *Model) moveSelection(delta int) {
@@ -616,6 +758,7 @@ func (m *Model) moveSelection(delta int) {
 			next = len(m.sidebarItems) - 1
 		}
 		m.selectedSidebar = next
+		m.applySidebarFilter()
 	case FocusNotes:
 		if len(m.notes) == 0 {
 			return

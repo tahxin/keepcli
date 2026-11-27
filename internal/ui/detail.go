@@ -6,7 +6,12 @@ import (
 	"github.com/charmbracelet/lipgloss"
 )
 
-func RenderDetail(width, height int, n Note) string {
+type ChecklistItemPreview struct {
+	Content     string
+	IsCompleted bool
+}
+
+func RenderDetail(width, height int, n Note, checklist []ChecklistItemPreview, selectedChecklist int) string {
 	if width <= 0 {
 		width = 80
 	}
@@ -29,7 +34,7 @@ func RenderDetail(width, height int, n Note) string {
 		title += " [Archived]"
 	}
 	content := strings.TrimSpace(n.Content)
-	if content == "" {
+	if content == "" && len(checklist) == 0 {
 		content = "(No content)"
 	}
 	labels := ""
@@ -43,8 +48,31 @@ func RenderDetail(width, height int, n Note) string {
 
 	parts := []string{
 		lipgloss.NewStyle().Bold(true).Foreground(ColorAccent).Render(title),
-		"",
-		content,
+	}
+	if n.ReminderText != "" {
+		parts = append(parts, lipgloss.NewStyle().Foreground(ColorAccent).Render("⏰ Reminder: "+n.ReminderText))
+	}
+	if content != "" {
+		parts = append(parts, "", content)
+	}
+	if len(checklist) > 0 {
+		parts = append(parts, "", lipgloss.NewStyle().Bold(true).Render("Checklist:"))
+		for i, it := range checklist {
+			box := "[ ] "
+			if it.IsCompleted {
+				box = "[x] "
+			}
+			prefix := "  "
+			if i == selectedChecklist {
+				prefix = "▶ "
+			}
+			line := prefix + box + it.Content
+			if it.IsCompleted {
+				parts = append(parts, MutedStyle().Render(line))
+			} else {
+				parts = append(parts, line)
+			}
+		}
 	}
 	if labels != "" {
 		parts = append(parts, "", MutedStyle().Render(labels))
@@ -52,7 +80,12 @@ func RenderDetail(width, height int, n Note) string {
 	if colorInfo != "" {
 		parts = append(parts, MutedStyle().Render(colorInfo))
 	}
-	parts = append(parts, "", MutedStyle().Render("Esc Back  Ctrl+C Quit"))
+
+	hint := "Esc Back  Ctrl+C Quit"
+	if len(checklist) > 0 {
+		hint = "↑/↓ Select item  Space Toggle  Esc Back  Ctrl+C Quit"
+	}
+	parts = append(parts, "", MutedStyle().Render(hint))
 
 	detailBoxStyle := HelpStyle(boxWidth)
 	if c, ok := NoteBorderColor(n.Color); ok {

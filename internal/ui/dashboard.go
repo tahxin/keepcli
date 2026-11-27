@@ -1,19 +1,23 @@
 package ui
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/charmbracelet/lipgloss"
 )
 
 type Note struct {
-	Title    string
-	Content  string
-	Color    string
-	Labels   []string
-	Pinned   bool
-	Archived bool
-	Deleted  bool
+	Title          string
+	Content        string
+	Color          string
+	Labels         []string
+	Pinned         bool
+	Archived       bool
+	Deleted        bool
+	ChecklistTotal int
+	ChecklistDone  int
+	ReminderText   string
 }
 
 func RenderDashboard(width, height int, sidebarItems []string, selectedSidebar int, sidebarFocused bool, notes []Note, selectedNote int, notesFocused bool, scrollOffset int) string {
@@ -51,7 +55,7 @@ func RenderDashboard(width, height int, sidebarItems []string, selectedSidebar i
 		body = lipgloss.JoinHorizontal(lipgloss.Top, sidebar, main)
 	}
 
-	footer := FooterStyle(width).Render("↑↓ Nav  Enter Open  n New  e Edit  p Pin  a Archive  d Trash  / Search  ? Help  q Quit")
+	footer := FooterStyle(width).Render("↑↓ Nav  Enter Open  n New  e Edit  p Pin  a Archive  r Remind  d Trash  / Search  c Color  ? Help  q Quit")
 	return lipgloss.JoinVertical(lipgloss.Left, header, body, footer)
 }
 
@@ -179,8 +183,17 @@ func renderCard(n Note, selected, focused bool, width int) string {
 	if n.Pinned {
 		pin = " 📌"
 	}
+	checklistBadge := ""
+	if n.ChecklistTotal > 0 {
+		checklistBadge = fmt.Sprintf(" ☑ %d/%d", n.ChecklistDone, n.ChecklistTotal)
+	}
 
-	parts := []string{lipgloss.NewStyle().Bold(true).Render(truncate(title+pin, width-6))}
+	titleLine := truncate(title+pin+checklistBadge, width-6)
+	parts := []string{lipgloss.NewStyle().Bold(true).Render(titleLine)}
+	if n.ReminderText != "" {
+		reminderLine := "⏰ " + n.ReminderText
+		parts = append(parts, lipgloss.NewStyle().Foreground(ColorAccent).Render(truncate(reminderLine, width-6)))
+	}
 	if content != "" {
 		parts = append(parts, MutedStyle().Render(content))
 	}

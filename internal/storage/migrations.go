@@ -31,6 +31,16 @@ var migrations = []string{
 		FOREIGN KEY (note_id) REFERENCES notes(id) ON DELETE CASCADE,
 		FOREIGN KEY (label_id) REFERENCES labels(id) ON DELETE CASCADE
 	);`,
+	`CREATE TABLE IF NOT EXISTS checklist_items (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		note_id INTEGER NOT NULL,
+		content TEXT NOT NULL DEFAULT '',
+		is_completed INTEGER NOT NULL DEFAULT 0,
+		position INTEGER NOT NULL DEFAULT 0,
+		created_at TEXT NOT NULL,
+		updated_at TEXT NOT NULL,
+		FOREIGN KEY (note_id) REFERENCES notes(id) ON DELETE CASCADE
+	);`,
 }
 
 func migrate(db *sql.DB) error {

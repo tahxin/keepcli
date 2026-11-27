@@ -2,7 +2,9 @@ package note
 
 import (
 	"context"
+	"time"
 
+	"github.com/tahxin/keepcli/internal/checklist"
 	"github.com/tahxin/keepcli/internal/label"
 )
 
@@ -24,4 +26,13 @@ type Repository interface {
 	AssignLabel(ctx context.Context, noteID, labelID int64) error
 	RemoveLabel(ctx context.Context, noteID, labelID int64) error
 	GetNoteLabels(ctx context.Context, noteID int64) ([]label.Label, error)
+
+	// Checklists
+	GetChecklist(ctx context.Context, noteID int64) ([]checklist.ChecklistItem, error)
+	AddChecklistItem(ctx context.Context, noteID int64, content string) (checklist.ChecklistItem, error)
+	ToggleChecklistItem(ctx context.Context, itemID int64) error
+	DeleteChecklistItem(ctx context.Context, itemID int64) error
+
+	// Reminders
+	SetReminder(ctx context.Context, noteID int64, reminderAt *time.Time) error
 }

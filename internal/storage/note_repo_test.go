@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/tahxin/keepcli/internal/note"
 )
@@ -76,5 +77,70 @@ func TestDeleteNote(t *testing.T) {
 	}
 	if len(notes) != 0 {
 		t.Fatalf("expected 0 notes, got %+v", notes)
+	}
+}
+
+func TestChecklistOperationsAndReminders(t *testing.T) {
+	db := openTestDB(t)
+	repo := NewNoteRepository(db)
+	ctx := context.Background()
+
+	n, err := repo.Create(ctx, note.Note{Title: "Groceries", Content: "Buy food"})
+	if err != nil {
+		t.Fatalf("create note: %v", err)
+	}
+
+	it1, err := repo.AddChecklistItem(ctx, n.ID, "Apples")
+	if err != nil {
+		t.Fatalf("add checklist item 1: %v", err)
+	}
+	if it1.IsCompleted {
+		t.Fatal("expected item to start incomplete")
+	}
+
+	it2, err := repo.AddChecklistItem(ctx, n.ID, "Milk")
+	if err != nil {
+		t.Fatalf("add checklist item 2: %v", err)
+	}
+
+	items, err := repo.GetChecklist(ctx, n.ID)
+	if err != nil || len(items) != 2 {
+		t.Fatalf("expected 2 items, got %d (err: %v)", len(items), err)
+	}
+
+	// Toggle item 1
+	if err := repo.ToggleChecklistItem(ctx, it1.ID); err != nil {
+		t.Fatalf("toggle item: %v", err)
+	}
+
+	items, err = repo.GetChecklist(ctx, n.ID)
+	if err != nil || !items[0].IsCompleted {
+		t.Fatalf("expected item 0 to be completed after toggle")
+	}
+
+	// Set reminder
+	now := time.Now().UTC()
+	if err := repo.SetReminder(ctx, n.ID, &now); err != nil {
+		t.Fatalf("set reminder: %v", err)
+	}
+
+	notes, err := repo.List(ctx)
+	if err != nil || len(notes) != 1 {
+		t.Fatalf("list notes failed: %v", err)
+	}
+	if notes[0].ReminderAt == nil {
+		t.Fatal("expected note to have reminder timestamp")
+	}
+	if len(notes[0].Checklist) != 2 {
+		t.Fatalf("expected note to include 2 checklist items in List, got %d", len(notes[0].Checklist))
+	}
+
+	// Delete item 2
+	if err := repo.DeleteChecklistItem(ctx, it2.ID); err != nil {
+		t.Fatalf("delete item: %v", err)
+	}
+	items, err = repo.GetChecklist(ctx, n.ID)
+	if err != nil || len(items) != 1 {
+		t.Fatalf("expected 1 item after delete, got %d", len(items))
 	}
 }
