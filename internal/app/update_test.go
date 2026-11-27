@@ -8,6 +8,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
+	"github.com/tahxin/keepcli/internal/label"
 	"github.com/tahxin/keepcli/internal/note"
 )
 
@@ -388,6 +389,14 @@ func (f *fakeRepo) Delete(ctx context.Context, id int64) error {
 	f.deleted = append(f.deleted, id)
 	return nil
 }
+func (f *fakeRepo) Pin(ctx context.Context, id int64) error { return nil }
+func (f *fakeRepo) Unpin(ctx context.Context, id int64) error { return nil }
+func (f *fakeRepo) Archive(ctx context.Context, id int64) error { return nil }
+func (f *fakeRepo) Restore(ctx context.Context, id int64) error { return nil }
+func (f *fakeRepo) AssignLabel(ctx context.Context, noteID, labelID int64) error { return nil }
+func (f *fakeRepo) RemoveLabel(ctx context.Context, noteID, labelID int64) error { return nil }
+func (f *fakeRepo) GetNoteLabels(ctx context.Context, noteID int64) ([]label.Label, error) { return nil, nil }
+
 
 func TestSaveEditorCreatesNoteThroughRepo(t *testing.T) {
 	repo := &fakeRepo{}
